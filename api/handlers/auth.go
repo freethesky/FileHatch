@@ -11,6 +11,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/labstack/echo/v4"
+	"github.com/svrforum/FileHatch/api/appconfig"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -22,32 +23,48 @@ type AuthHandler struct {
 	auditHandler *AuditHandler
 }
 
-// Package-level JWT secret for shared access
+const devJWTSecret = "fh-dev-secret-not-for-production-use"
+
+// 패키지 내부에서 공유하는 JWT 서명 키다.
 var sharedJWTSecret []byte
 
-func NewAuthHandler(db *sql.DB) *AuthHandler {
-	secret := os.Getenv("JWT_SECRET")
-	env := os.Getenv("FH_ENV")
-
-	if secret == "" {
-		if env == "production" {
-			log.Fatal("FATAL: JWT_SECRET environment variable is required in production mode")
-		}
-		// Development fallback with warning
-		log.Println("WARNING: JWT_SECRET not set. Using default secret. Set JWT_SECRET in production!")
-		secret = "fh-dev-secret-not-for-production-use"
-	} else if len(secret) < 32 {
-		log.Println("WARNING: JWT_SECRET should be at least 32 characters for security")
+func NewAuthHandler(db *sql.DB) (*AuthHandler, error) {
+	secret, err := loadJWTSecret()
+	if err != nil {
+		return nil, err
 	}
+	dataRoot := appconfig.DataRoot()
+	configPath := appconfig.ConfigPath()
 
-	sharedJWTSecret = []byte(secret) // Set the shared secret
+	sharedJWTSecret = secret
 	return &AuthHandler{
 		db:           db,
-		jwtSecret:    []byte(secret),
-		dataRoot:     "/data",
-		configPath:   "/etc/filehatch",
-		auditHandler: NewAuditHandler(db, "/data"),
+		jwtSecret:    secret,
+		dataRoot:     dataRoot,
+		configPath:   configPath,
+		auditHandler: NewAuditHandler(db, dataRoot),
+	}, nil
+}
+
+// SigningKey는 SSO 토큰 발급에 사용할 JWT 서명 키 복사본을 반환한다.
+func (h *AuthHandler) SigningKey() []byte {
+	key := make([]byte, len(h.jwtSecret))
+	copy(key, h.jwtSecret)
+	return key
+}
+
+func loadJWTSecret() ([]byte, error) {
+	secret := os.Getenv("JWT_SECRET")
+	if secret == "" {
+		if !isExplicitNonProduction() {
+			return nil, fmt.Errorf("JWT_SECRET environment variable is required")
+		}
+		secret = devJWTSecret
 	}
+	if len([]byte(secret)) < 32 {
+		return nil, fmt.Errorf("JWT_SECRET must be at least 32 bytes")
+	}
+	return []byte(secret), nil
 }
 
 // GenerateJWT generates a JWT token for a user (exported for use by other handlers)
@@ -55,9 +72,12 @@ func GenerateJWT(userID, username string, isAdmin bool) (string, error) {
 	return GenerateJWTWithExpiration(userID, username, isAdmin, false, 24*time.Hour)
 }
 
-
 // GenerateJWTWithExpiration generates a JWT token with custom expiration duration
 func GenerateJWTWithExpiration(userID, username string, isAdmin, rememberMe bool, expiration time.Duration) (string, error) {
+	if len(sharedJWTSecret) == 0 {
+		return "", fmt.Errorf("JWT signing key is not configured")
+	}
+
 	claims := &JWTClaims{
 		UserID:     userID,
 		Username:   username,
@@ -76,7 +96,14 @@ func GenerateJWTWithExpiration(userID, username string, isAdmin, rememberMe bool
 
 // ValidateJWTToken validates a JWT token string (exported for use by other handlers)
 func ValidateJWTToken(tokenString string) (*jwt.Token, error) {
+	if len(sharedJWTSecret) == 0 {
+		return nil, fmt.Errorf("JWT signing key is not configured")
+	}
+
 	return jwt.ParseWithClaims(tokenString, &JWTClaims{}, func(token *jwt.Token) (interface{}, error) {
+		if token.Method != jwt.SigningMethodHS256 {
+			return nil, fmt.Errorf("unexpected JWT signing method: %s", token.Method.Alg())
+		}
 		return sharedJWTSecret, nil
 	})
 }
@@ -679,6 +706,9 @@ func (h *AuthHandler) JWTMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 
 		// Parse and validate token
 		token, err := jwt.ParseWithClaims(tokenString, &JWTClaims{}, func(token *jwt.Token) (interface{}, error) {
+			if token.Method != jwt.SigningMethodHS256 {
+				return nil, fmt.Errorf("unexpected JWT signing method: %s", token.Method.Alg())
+			}
 			return h.jwtSecret, nil
 		})
 
@@ -727,6 +757,9 @@ func (h *AuthHandler) OptionalJWTMiddleware(next echo.HandlerFunc) echo.HandlerF
 		}
 
 		token, err := jwt.ParseWithClaims(tokenString, &JWTClaims{}, func(token *jwt.Token) (interface{}, error) {
+			if token.Method != jwt.SigningMethodHS256 {
+				return nil, fmt.Errorf("unexpected JWT signing method: %s", token.Method.Alg())
+			}
 			return h.jwtSecret, nil
 		})
 
@@ -882,4 +915,3 @@ func (h *AuthHandler) InitialSetup(c echo.Context) error {
 		User:  user,
 	})
 }
-

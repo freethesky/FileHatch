@@ -5,17 +5,15 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
 	"os"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/labstack/echo/v4"
 )
 
-var encryptionKeyWarningOnce sync.Once
+const devStorageEncryptionKey = "filehatch-dev-storage-key-000001"
 
 // ExternalStorage represents an external storage mount
 type ExternalStorage struct {
@@ -48,16 +46,23 @@ type ExternalStorageAccess struct {
 
 // ExternalStorageHandler handles external storage admin operations
 type ExternalStorageHandler struct {
-	db           *sql.DB
-	auditHandler *AuditHandler
+	db            *sql.DB
+	encryptionKey []byte
+	auditHandler  *AuditHandler
 }
 
 // NewExternalStorageHandler creates a new ExternalStorageHandler
-func NewExternalStorageHandler(db *sql.DB, dataRoot string) *ExternalStorageHandler {
-	return &ExternalStorageHandler{
-		db:           db,
-		auditHandler: NewAuditHandler(db, dataRoot),
+func NewExternalStorageHandler(db *sql.DB, dataRoot string) (*ExternalStorageHandler, error) {
+	key, err := loadEncryptionKey("STORAGE_ENCRYPTION_KEY", devStorageEncryptionKey)
+	if err != nil {
+		return nil, err
 	}
+
+	return &ExternalStorageHandler{
+		db:            db,
+		encryptionKey: key,
+		auditHandler:  NewAuditHandler(db, dataRoot),
+	}, nil
 }
 
 // reserved mount paths that cannot be used
@@ -66,27 +71,9 @@ var reservedMountPaths = map[string]bool{
 	"external": true, "root": true,
 }
 
-// getEncryptionKey returns the encryption key for config storage
-func getStorageEncryptionKey() []byte {
-	key := os.Getenv("STORAGE_ENCRYPTION_KEY")
-	if key == "" {
-		key = os.Getenv("SMB_ENCRYPTION_KEY")
-	}
-	if key == "" {
-		encryptionKeyWarningOnce.Do(func() {
-			log.Println("WARNING: STORAGE_ENCRYPTION_KEY not set. Using default key. Set STORAGE_ENCRYPTION_KEY in production!")
-		})
-		key = "filehatch-default-key-change-me!!" // 32 bytes
-	}
-	// Ensure key is 32 bytes
-	keyBytes := []byte(key)
-	if len(keyBytes) > 32 {
-		keyBytes = keyBytes[:32]
-	}
-	for len(keyBytes) < 32 {
-		keyBytes = append(keyBytes, '0')
-	}
-	return keyBytes
+// getStorageEncryptionKey는 handler를 소유하지 않는 저장소 라우터에서 같은 키 정책을 사용한다.
+func getStorageEncryptionKey() ([]byte, error) {
+	return loadEncryptionKey("STORAGE_ENCRYPTION_KEY", devStorageEncryptionKey)
 }
 
 // CreateExternalStorage creates a new external storage
@@ -134,7 +121,7 @@ func (h *ExternalStorageHandler) CreateExternalStorage(c echo.Context) error {
 	}
 
 	// Encrypt config
-	encryptedConfig, err := EncryptAESGCM(req.Config, getStorageEncryptionKey())
+	encryptedConfig, err := EncryptAESGCM(req.Config, h.encryptionKey)
 	if err != nil {
 		return RespondError(c, ErrInternal("Failed to encrypt configuration"))
 	}
@@ -244,7 +231,7 @@ func (h *ExternalStorageHandler) GetExternalStorage(c echo.Context) error {
 	}
 
 	// Decrypt config and mask sensitive fields
-	maskedConfig := maskConfig(configEncrypted, s.BackendType)
+	maskedConfig := maskConfig(configEncrypted, s.BackendType, h.encryptionKey)
 
 	return c.JSON(http.StatusOK, map[string]interface{}{
 		"storage": s,
@@ -314,7 +301,7 @@ func (h *ExternalStorageHandler) UpdateExternalStorage(c echo.Context) error {
 		if err := validateExternalStorageConfig(backendType, *req.Config); err != nil {
 			return RespondError(c, ErrBadRequest(err.Error()))
 		}
-		encrypted, err := EncryptAESGCM(*req.Config, getStorageEncryptionKey())
+		encrypted, err := EncryptAESGCM(*req.Config, h.encryptionKey)
 		if err != nil {
 			return RespondError(c, ErrInternal("Failed to encrypt configuration"))
 		}
@@ -389,7 +376,7 @@ func (h *ExternalStorageHandler) TestExternalStorage(c echo.Context) error {
 	}
 
 	// Decrypt config
-	configJSON, err := DecryptAESGCM(configEncrypted, getStorageEncryptionKey())
+	configJSON, err := DecryptAESGCM(configEncrypted, h.encryptionKey)
 	if err != nil {
 		return RespondError(c, ErrInternal("Failed to decrypt configuration"))
 	}
@@ -683,10 +670,10 @@ func validateExternalStorageConfig(backendType string, config json.RawMessage) e
 }
 
 // maskConfig decrypts config and masks sensitive fields
-func maskConfig(configEncrypted, backendType string) map[string]interface{} {
+func maskConfig(configEncrypted, backendType string, encryptionKey []byte) map[string]interface{} {
 	result := make(map[string]interface{})
 
-	configJSON, err := DecryptAESGCM(configEncrypted, getStorageEncryptionKey())
+	configJSON, err := DecryptAESGCM(configEncrypted, encryptionKey)
 	if err != nil {
 		result["error"] = "Failed to decrypt"
 		return result

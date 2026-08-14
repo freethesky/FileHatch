@@ -4,6 +4,7 @@ import { updateProfile, setSMBPassword, get2FAStatus, setup2FA, enable2FA, disab
 import { usePreferencesStore, DEFAULT_SIDEBAR_ORDER } from '../stores/preferencesStore'
 import { useExternalStorages } from '../hooks/useExternalStorages'
 import { useTheme } from '../contexts/ThemeContext'
+import LocalQRCode from './LocalQRCode'
 import './AuthModal.css'
 import './UserProfile.css'
 
@@ -729,10 +730,7 @@ function UserProfile({ isOpen, onClose }: UserProfileProps) {
                   <h4>1. 인증 앱으로 QR 코드 스캔</h4>
                   <p>Google Authenticator, Microsoft Authenticator 등의 앱에서 아래 QR 코드를 스캔하세요.</p>
                   <div className="qr-code-container">
-                    <img
-                      src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(setupData.qrCodeUrl)}`}
-                      alt="2FA QR Code"
-                    />
+                    <LocalQRCode value={setupData.qrCodeUrl} alt="2FA QR 코드" />
                   </div>
                   <div className="manual-entry">
                     <p>QR 코드를 스캔할 수 없는 경우, 수동으로 입력하세요:</p>

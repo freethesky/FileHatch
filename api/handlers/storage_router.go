@@ -47,7 +47,7 @@ type externalBackendEntry struct {
 type StorageRouter struct {
 	dataRoot         string
 	db               *sql.DB
-	homeBackends     map[string]*LocalBackend        // username -> backend (cached)
+	homeBackends     map[string]*LocalBackend // username -> backend (cached)
 	homeMu           sync.RWMutex
 	sharedBackend    *LocalBackend
 	externalBackends map[string]*externalBackendEntry // storageID -> cached backend
@@ -275,7 +275,11 @@ func (r *StorageRouter) getOrCreateExternalBackend(storageID, backendType, confi
 	}
 
 	// Decrypt config
-	configJSON, err := DecryptAESGCM(configEncrypted, getStorageEncryptionKey())
+	encryptionKey, err := getStorageEncryptionKey()
+	if err != nil {
+		return nil, fmt.Errorf("load external storage encryption key: %w", err)
+	}
+	configJSON, err := DecryptAESGCM(configEncrypted, encryptionKey)
 	if err != nil {
 		return nil, fmt.Errorf("failed to decrypt config: %w", err)
 	}

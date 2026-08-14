@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -8,6 +9,8 @@ import (
 	"strings"
 	"sync"
 )
+
+const devSMBEncryptionKey = "filehatch-dev-smb-key-0000000010"
 
 // SMBUserEntry represents an encrypted SMB user entry
 type SMBUserEntry struct {
@@ -30,24 +33,55 @@ type SMBCrypto struct {
 
 // NewSMBCrypto creates a new SMB crypto handler
 func NewSMBCrypto(configPath string) (*SMBCrypto, error) {
-	keyStr := os.Getenv("SMB_ENCRYPTION_KEY")
-	if keyStr == "" {
-		env := os.Getenv("FH_ENV")
-		if env == "production" {
-			return nil, fmt.Errorf("SMB_ENCRYPTION_KEY environment variable is required in production mode")
-		}
-		// Development default key - NOT FOR PRODUCTION
-		keyStr = "fh-dev-smb-key-not-for-prod-32"
+	key, err := loadEncryptionKey("SMB_ENCRYPTION_KEY", devSMBEncryptionKey)
+	if err != nil {
+		return nil, err
 	}
-
-	// Ensure key is exactly 32 bytes for AES-256
-	key := make([]byte, 32)
-	copy(key, []byte(keyStr))
 
 	return &SMBCrypto{
 		key:        key,
 		configPath: configPath,
 	}, nil
+}
+
+func loadEncryptionKey(variableName, developmentDefault string) ([]byte, error) {
+	value := os.Getenv(variableName)
+	if value == "" {
+		if !isExplicitNonProduction() {
+			return nil, fmt.Errorf("%s environment variable is required", variableName)
+		}
+		value = developmentDefault
+	}
+
+	return parseEncryptionKey(variableName, value)
+}
+
+func parseEncryptionKey(variableName, value string) ([]byte, error) {
+	keyBytes := []byte(value)
+	if len(keyBytes) == 32 {
+		return keyBytes, nil
+	}
+	if len(value) != 64 {
+		return nil, fmt.Errorf("%s must be exactly 32 raw bytes or 64 hexadecimal characters", variableName)
+	}
+
+	decoded, err := hex.DecodeString(value)
+	if err != nil {
+		return nil, fmt.Errorf("%s must contain valid hexadecimal characters: %w", variableName, err)
+	}
+	if len(decoded) != 32 {
+		return nil, fmt.Errorf("%s must decode to exactly 32 bytes", variableName)
+	}
+	return decoded, nil
+}
+
+func isExplicitNonProduction() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("FH_ENV"))) {
+	case "development", "dev", "test", "local":
+		return true
+	default:
+		return false
+	}
 }
 
 // GetSMBUsersFilePath returns the path to the SMB users file

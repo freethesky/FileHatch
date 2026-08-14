@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -17,6 +16,8 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+const devTOTPEncryptionKey = "filehatch-dev-totp-key-000000010"
+
 // TOTPHandler handles 2FA TOTP operations
 type TOTPHandler struct {
 	db           *sql.DB
@@ -25,32 +26,17 @@ type TOTPHandler struct {
 }
 
 // NewTOTPHandler creates a new TOTP handler
-func NewTOTPHandler(db *sql.DB, auditHandler *AuditHandler) *TOTPHandler {
-	keyStr := os.Getenv("TOTP_ENCRYPTION_KEY")
-	if keyStr == "" {
-		keyStr = os.Getenv("SMB_ENCRYPTION_KEY")
+func NewTOTPHandler(db *sql.DB, auditHandler *AuditHandler) (*TOTPHandler, error) {
+	key, err := loadEncryptionKey("TOTP_ENCRYPTION_KEY", devTOTPEncryptionKey)
+	if err != nil {
+		return nil, err
 	}
-	if keyStr == "" {
-		env := os.Getenv("FH_ENV")
-		if env == "production" {
-			// In production, fall back to JWT secret if no specific key
-			keyStr = os.Getenv("JWT_SECRET")
-		}
-		if keyStr == "" {
-			// Development fallback
-			keyStr = "fh-dev-totp-key-not-for-prod-32"
-		}
-	}
-
-	// Ensure key is exactly 32 bytes for AES-256
-	key := make([]byte, 32)
-	copy(key, []byte(keyStr))
 
 	return &TOTPHandler{
 		db:           db,
 		encryptKey:   key,
 		auditHandler: auditHandler,
-	}
+	}, nil
 }
 
 // Setup2FAResponse represents the response for 2FA setup

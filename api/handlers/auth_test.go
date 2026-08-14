@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"testing"
 	"time"
@@ -12,6 +13,75 @@ import (
 	"github.com/labstack/echo/v4"
 	"golang.org/x/crypto/bcrypt"
 )
+
+func TestNewAuthHandler_JWTSecretPolicy(t *testing.T) {
+	originalSecret, secretSet := os.LookupEnv("JWT_SECRET")
+	originalEnvironment, environmentSet := os.LookupEnv("FH_ENV")
+	t.Cleanup(func() {
+		if secretSet {
+			_ = os.Setenv("JWT_SECRET", originalSecret)
+		} else {
+			_ = os.Unsetenv("JWT_SECRET")
+		}
+		if environmentSet {
+			_ = os.Setenv("FH_ENV", originalEnvironment)
+		} else {
+			_ = os.Unsetenv("FH_ENV")
+		}
+	})
+
+	tests := []struct {
+		name        string
+		environment string
+		secret      string
+		wantError   bool
+	}{
+		{name: "production requires secret", environment: "production", wantError: true},
+		{name: "unset environment requires secret", wantError: true},
+		{name: "development allows isolated default", environment: "development"},
+		{name: "short configured secret rejected", environment: "production", secret: "too-short", wantError: true},
+		{
+			name:        "production accepts sufficiently long secret",
+			environment: "production",
+			secret:      "production-jwt-secret-at-least-32-bytes",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.environment == "" {
+				_ = os.Unsetenv("FH_ENV")
+			} else {
+				_ = os.Setenv("FH_ENV", tt.environment)
+			}
+			if tt.secret == "" {
+				_ = os.Unsetenv("JWT_SECRET")
+			} else {
+				_ = os.Setenv("JWT_SECRET", tt.secret)
+			}
+
+			_, err := NewAuthHandler(nil)
+			if tt.wantError && err == nil {
+				t.Fatal("NewAuthHandler() error = nil, want an error")
+			}
+			if !tt.wantError && err != nil {
+				t.Fatalf("NewAuthHandler() unexpected error: %v", err)
+			}
+		})
+	}
+}
+
+func TestAuthHandler_SigningKeyReturnsCopy(t *testing.T) {
+	original := []byte("test-jwt-secret-for-testing-only-32chars")
+	handler := &AuthHandler{jwtSecret: original}
+
+	key := handler.SigningKey()
+	key[0] = 'X'
+
+	if original[0] == key[0] {
+		t.Fatal("SigningKey() exposed the handler's mutable key storage")
+	}
+}
 
 func TestLogin_Success(t *testing.T) {
 	tc := SetupTest(t)
