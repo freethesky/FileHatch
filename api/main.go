@@ -158,10 +158,10 @@ func main() {
 
 	// Middleware
 	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
-		LogURI:       true,
-		LogStatus:    true,
-		LogMethod:    true,
-		LogLatency:   true,
+		LogURI:     true,
+		LogStatus:  true,
+		LogMethod:  true,
+		LogLatency: true,
 		LogValuesFunc: func(c echo.Context, v middleware.RequestLoggerValues) error {
 			log.Printf("%s %s %d %v\n", v.Method, v.URI, v.Status, v.Latency)
 			return nil
@@ -228,10 +228,18 @@ func main() {
 	smbAuditHandler.StartBackgroundSync(30*time.Second, shutdownCtx)
 
 	// Create Auth handler
-	authHandler := handlers.NewAuthHandler(db)
+	authHandler := handlers.NewAuthHandler(db, settingsHandler)
 
 	// Create Audit handler
 	auditHandler := handlers.NewAuditHandler(db, dataRoot)
+	settingsHandler.SetAuditHandler(auditHandler)
+
+	userImportHandler := handlers.NewUserImportHandler(db, handlers.UserImportOptions{
+		DataRoot:         dataRoot,
+		PasswordPolicies: settingsHandler,
+		AuditHandler:     auditHandler,
+	})
+	defer userImportHandler.Close()
 
 	// Initialize Brute Force Guard for login protection
 	bruteForceGuard := handlers.InitBruteForceGuard(db, auditHandler)
@@ -298,6 +306,7 @@ func main() {
 
 	// Auth routes (public)
 	api.POST("/auth/login", authHandler.Login)
+	api.GET("/auth/password-policy", authHandler.GetPasswordPolicy)
 	api.POST("/auth/2fa/verify", totpHandler.Verify2FA)
 
 	// Initial setup route (requires auth token from login)
@@ -332,6 +341,7 @@ func main() {
 	adminApi.PUT("/admin/users/:id", authHandler.UpdateUser)
 	adminApi.DELETE("/admin/users/:id", authHandler.DeleteUser)
 	adminApi.DELETE("/admin/users/:id/2fa", totpHandler.AdminReset2FA)
+	userImportHandler.RegisterAdminRoutes(adminApi.Group("/admin"))
 
 	// File API routes (with optional auth for virtual path resolution)
 	api.GET("/files", h.ListFiles, authHandler.OptionalJWTMiddleware)
@@ -398,20 +408,22 @@ func main() {
 	// rhwp HWP viewer/editor settings (Issue #35, v0.15.0)
 	api.GET("/rhwp/settings", h.GetRhwpSettings)
 
-	// SMB Management API (protected)
-	authApi.GET("/smb/users", smbHandler.ListSMBUsers)
-	authApi.POST("/smb/users", smbHandler.CreateSMBUser)
-	authApi.PUT("/smb/users/password", smbHandler.SetSMBPassword)
-	authApi.DELETE("/smb/users/:username", smbHandler.DeleteSMBUser)
-	authApi.GET("/smb/config", smbHandler.GetSMBConfig)
-	authApi.PUT("/smb/config", smbHandler.UpdateSMBConfig)
+	// SMB Management API (admin only)
+	adminApi.GET("/smb/users", smbHandler.ListSMBUsers)
+	adminApi.POST("/smb/users", smbHandler.CreateSMBUser)
+	adminApi.PUT("/smb/users/password", smbHandler.SetSMBPassword)
+	adminApi.DELETE("/smb/users/:username", smbHandler.DeleteSMBUser)
+	adminApi.GET("/smb/config", smbHandler.GetSMBConfig)
+	adminApi.PUT("/smb/config", smbHandler.UpdateSMBConfig)
 	adminApi.GET("/smb/audit", smbAuditHandler.GetSMBAuditLogs)
 	adminApi.POST("/smb/audit/sync", smbAuditHandler.SyncSMBAuditLogs)
 
-	// Audit logs API (protected)
-	authApi.GET("/audit/logs", auditHandler.ListAuditLogs)
+	// Global audit and system logs (admin only)
+	adminApi.GET("/audit/logs", auditHandler.ListAuditLogs)
+	adminApi.GET("/audit/system", auditHandler.GetSystemLogs)
+
+	// Resource audit history remains user-scoped.
 	authApi.GET("/audit/resource/*", auditHandler.GetResourceHistory)
-	authApi.GET("/audit/system", auditHandler.GetSystemLogs)
 
 	// Recent files API (protected)
 	authApi.GET("/files/recent", auditHandler.GetRecentFiles)

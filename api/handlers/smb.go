@@ -64,6 +64,17 @@ func (h *SMBHandler) checkSMBEnabled(c echo.Context) error {
 	return nil
 }
 
+func requireSMBAdmin(c echo.Context) error {
+	claims := GetClaims(c)
+	if claims == nil {
+		return RespondError(c, ErrUnauthorized("Authentication required"))
+	}
+	if !claims.IsAdmin {
+		return RespondError(c, ErrForbidden("Admin access required"))
+	}
+	return nil
+}
+
 // SMBUser represents an SMB user
 type SMBUser struct {
 	ID        string    `json:"id"`
@@ -89,6 +100,9 @@ type SetPasswordRequest struct {
 
 // ListSMBUsers returns list of users with SMB info
 func (h *SMBHandler) ListSMBUsers(c echo.Context) error {
+	if err := requireSMBAdmin(c); err != nil {
+		return err
+	}
 	if err := h.checkSMBEnabled(c); err != nil {
 		return err
 	}
@@ -124,6 +138,9 @@ func (h *SMBHandler) ListSMBUsers(c echo.Context) error {
 
 // CreateSMBUser creates a new user with SMB access
 func (h *SMBHandler) CreateSMBUser(c echo.Context) error {
+	if err := requireSMBAdmin(c); err != nil {
+		return err
+	}
 	if err := h.checkSMBEnabled(c); err != nil {
 		return err
 	}
@@ -198,6 +215,9 @@ func (h *SMBHandler) CreateSMBUser(c echo.Context) error {
 
 // SetSMBPassword sets SMB password for an existing user
 func (h *SMBHandler) SetSMBPassword(c echo.Context) error {
+	if err := requireSMBAdmin(c); err != nil {
+		return err
+	}
 	if err := h.checkSMBEnabled(c); err != nil {
 		return err
 	}
@@ -259,6 +279,9 @@ func (h *SMBHandler) SetSMBPassword(c echo.Context) error {
 
 // DeleteSMBUser removes SMB access for a user
 func (h *SMBHandler) DeleteSMBUser(c echo.Context) error {
+	if err := requireSMBAdmin(c); err != nil {
+		return err
+	}
 	if err := h.checkSMBEnabled(c); err != nil {
 		return err
 	}
@@ -300,6 +323,9 @@ func (h *SMBHandler) DeleteSMBUser(c echo.Context) error {
 
 // GetSMBConfig returns current SMB configuration
 func (h *SMBHandler) GetSMBConfig(c echo.Context) error {
+	if err := requireSMBAdmin(c); err != nil {
+		return err
+	}
 	if err := h.checkSMBEnabled(c); err != nil {
 		return err
 	}
@@ -336,6 +362,9 @@ func (h *SMBHandler) GetSMBConfig(c echo.Context) error {
 
 // UpdateSMBConfig updates SMB configuration
 func (h *SMBHandler) UpdateSMBConfig(c echo.Context) error {
+	if err := requireSMBAdmin(c); err != nil {
+		return err
+	}
 	if err := h.checkSMBEnabled(c); err != nil {
 		return err
 	}

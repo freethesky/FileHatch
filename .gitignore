@@ -10,6 +10,7 @@
 CLAUDE.MD
 CLAUDE.md
 claude.md
+AGENTS.md
 
 # Runtime Data
 data/
@@ -59,3 +60,10 @@ logs/
 tmp/
 *.tmp
 .serena/
+
+#docs
+docs/
+
+#github
+.github/
+.github/workflows
