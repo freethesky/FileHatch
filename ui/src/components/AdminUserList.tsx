@@ -7,7 +7,7 @@ import UserImportModal from './UserImportModal'
 import './AdminUserList.css'
 
 type ViewMode = 'card' | 'list'
-type FilterStatus = 'all' | 'active' | 'inactive' | 'locked' | 'admin'
+type FilterStatus = 'all' | 'active' | 'inactive' | 'locked'
 
 function AdminUserList() {
   const { token, user: currentUser } = useAuthStore()
@@ -165,7 +165,6 @@ function AdminUserList() {
       if (filterStatus === 'active') matchesFilter = user.isActive
       else if (filterStatus === 'inactive') matchesFilter = !user.isActive
       else if (filterStatus === 'locked') matchesFilter = isLocked(user)
-      else if (filterStatus === 'admin') matchesFilter = user.isAdmin
 
       return matchesSearch && matchesFilter
     })
@@ -177,7 +176,6 @@ function AdminUserList() {
     active: users.filter(u => u.isActive).length,
     inactive: users.filter(u => !u.isActive).length,
     locked: users.filter(isLocked).length,
-    admins: users.filter(u => u.isAdmin).length,
   }), [totalUsers, users])
 
   if (!currentUser?.isAdmin) {
@@ -242,10 +240,6 @@ function AdminUserList() {
           <div className={`stat-card ${filterStatus === 'locked' ? 'active' : ''}`} onClick={() => { setFilterStatus('locked'); setCurrentPage(1) }}>
             <span className="stat-value">{stats.locked}</span>
             <span className="stat-label">잠김</span>
-          </div>
-          <div className={`stat-card ${filterStatus === 'admin' ? 'active' : ''}`} onClick={() => { setFilterStatus('admin'); setCurrentPage(1) }}>
-            <span className="stat-value">{stats.admins}</span>
-            <span className="stat-label">관리자</span>
           </div>
         </div>
 

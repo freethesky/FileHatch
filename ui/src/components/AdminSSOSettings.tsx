@@ -21,10 +21,19 @@ const PROVIDER_TYPES = [
   { value: 'oidc', label: 'OIDC (Keycloak, etc.)' },
 ]
 
+type SSOTab = 'general' | 'providers' | 'guide'
+
+const SSO_TABS: { id: SSOTab; label: string }[] = [
+  { id: 'general', label: '전역 설정' },
+  { id: 'providers', label: 'SSO 프로바이더' },
+  { id: 'guide', label: '설정 가이드' },
+]
+
 function AdminSSOSettings() {
   const { user: currentUser, token } = useAuthStore()
   const { showSuccess, showError } = useToastStore()
   const [loading, setLoading] = useState(true)
+  const [activeTab, setActiveTab] = useState<SSOTab>('general')
 
   // SSO State
   const [ssoSettings, setSsoSettings] = useState<SSOSettings>({
@@ -270,6 +279,25 @@ function AdminSSOSettings() {
 
       {/* Settings Content */}
       <div className="as-content">
+        <div className="as-tabs" role="tablist" aria-label="SSO 설정 분류">
+          {SSO_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              id={`as-sso-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              aria-controls={`as-sso-panel-${tab.id}`}
+              className={`as-tab${activeTab === tab.id ? ' active' : ''}`}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {activeTab === 'general' && (
+          <div className="as-tab-panel" role="tabpanel" id="as-sso-panel-general" aria-labelledby="as-sso-tab-general">
         {/* SSO Global Settings */}
         <div className="as-section">
           <div className="as-section-header">
@@ -349,7 +377,11 @@ function AdminSSOSettings() {
             )}
           </div>
         </div>
+          </div>
+        )}
 
+        {activeTab === 'providers' && (
+          <div className="as-tab-panel" role="tabpanel" id="as-sso-panel-providers" aria-labelledby="as-sso-tab-providers">
         {/* SSO Providers */}
         <div className="as-section">
           <div className="as-section-header">
@@ -422,7 +454,11 @@ function AdminSSOSettings() {
             )}
           </div>
         </div>
+          </div>
+        )}
 
+        {activeTab === 'guide' && (
+          <div className="as-tab-panel" role="tabpanel" id="as-sso-panel-guide" aria-labelledby="as-sso-tab-guide">
         {/* Help Section */}
         <div className="as-section">
           <div className="as-section-header">
@@ -479,6 +515,8 @@ function AdminSSOSettings() {
             </div>
           </div>
         </div>
+          </div>
+        )}
       </div>
 
       {/* SSO Provider Modal */}

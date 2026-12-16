@@ -37,11 +37,21 @@ const PASSWORD_CHARACTER_TYPE_OPTIONS = [
   { key: 'password_required_special', label: '특수문자' },
 ] as const
 
+type SettingsTab = 'auth' | 'storage' | 'security' | 'network'
+
+const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
+  { id: 'auth', label: '인증 및 비밀번호' },
+  { id: 'storage', label: '파일 및 저장소' },
+  { id: 'security', label: '웹 보안' },
+  { id: 'network', label: '네트워크 공유' },
+]
+
 function AdminSettings() {
   const { user: currentUser, token } = useAuthStore()
   const { showSuccess, showError } = useToastStore()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [activeTab, setActiveTab] = useState<SettingsTab>('auth')
 
   const [settings, setSettings] = useState<SystemSettings>({
     trash_retention_days: '30',
@@ -249,6 +259,25 @@ function AdminSettings() {
 
       {/* Settings Content */}
       <div className="as-content">
+        <div className="as-tabs" role="tablist" aria-label="시스템 설정 분류">
+          {SETTINGS_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              id={`as-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              aria-controls={`as-panel-${tab.id}`}
+              className={`as-tab${activeTab === tab.id ? ' active' : ''}`}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {activeTab === 'auth' && (
+          <div className="as-tab-panel" role="tabpanel" id="as-panel-auth" aria-labelledby="as-tab-auth">
         <div className="as-section">
           <div className="as-section-header">
             <div className="as-section-icon security" aria-hidden="true">●</div>
@@ -315,6 +344,44 @@ function AdminSettings() {
           </div>
         </div>
 
+        {/* Security Settings */}
+        <div className="as-section">
+          <div className="as-section-header">
+            <div className="as-section-icon security">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                <path d="M12 22C12 22 20 18 20 12V5L12 2L4 5V12C4 18 12 22 12 22Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                <path d="M9 12L11 14L15 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </div>
+            <div className="as-section-title">
+              <h3>보안 설정</h3>
+              <p>인증 및 보안 관련 설정을 관리합니다.</p>
+            </div>
+          </div>
+          <div className="as-section-content">
+            <div className="as-setting-row">
+              <div className="as-setting-info">
+                <label>세션 만료 시간</label>
+                <span className="as-setting-desc">로그인 세션이 유지되는 시간입니다. (최대 30일)</span>
+              </div>
+              <div className="as-setting-input-group">
+                <input
+                  type="number"
+                  value={settings.session_timeout_hours}
+                  onChange={(e) => setSettings({ ...settings, session_timeout_hours: e.target.value })}
+                  min="1"
+                  max="720"
+                />
+                <span className="as-input-unit">시간</span>
+              </div>
+            </div>
+          </div>
+        </div>
+          </div>
+        )}
+
+        {activeTab === 'storage' && (
+          <div className="as-tab-panel" role="tabpanel" id="as-panel-storage" aria-labelledby="as-tab-storage">
         {/* Trash Settings */}
         <div className="as-section">
           <div className="as-section-header">
@@ -399,41 +466,11 @@ function AdminSettings() {
             </div>
           </div>
         </div>
-
-        {/* Security Settings */}
-        <div className="as-section">
-          <div className="as-section-header">
-            <div className="as-section-icon security">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-                <path d="M12 22C12 22 20 18 20 12V5L12 2L4 5V12C4 18 12 22 12 22Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                <path d="M9 12L11 14L15 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-            </div>
-            <div className="as-section-title">
-              <h3>보안 설정</h3>
-              <p>인증 및 보안 관련 설정을 관리합니다.</p>
-            </div>
           </div>
-          <div className="as-section-content">
-            <div className="as-setting-row">
-              <div className="as-setting-info">
-                <label>세션 만료 시간</label>
-                <span className="as-setting-desc">로그인 세션이 유지되는 시간입니다. (최대 30일)</span>
-              </div>
-              <div className="as-setting-input-group">
-                <input
-                  type="number"
-                  value={settings.session_timeout_hours}
-                  onChange={(e) => setSettings({ ...settings, session_timeout_hours: e.target.value })}
-                  min="1"
-                  max="720"
-                />
-                <span className="as-input-unit">시간</span>
-              </div>
-            </div>
-          </div>
-        </div>
+        )}
 
+        {activeTab === 'security' && (
+          <div className="as-tab-panel" role="tabpanel" id="as-panel-security" aria-labelledby="as-tab-security">
         {/* Rate Limiting Settings */}
         <div className="as-section">
           <div className="as-section-header">
@@ -588,7 +625,11 @@ function AdminSettings() {
             )}
           </div>
         </div>
+          </div>
+        )}
 
+        {activeTab === 'network' && (
+          <div className="as-tab-panel" role="tabpanel" id="as-panel-network" aria-labelledby="as-tab-network">
         {/* SMB Settings */}
         <div className="as-section">
           <div className="as-section-header">
@@ -644,6 +685,8 @@ function AdminSettings() {
             )}
           </div>
         </div>
+          </div>
+        )}
 
         {/* Save Actions */}
         <div className="as-actions">

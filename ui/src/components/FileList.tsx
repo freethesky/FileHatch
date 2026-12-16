@@ -34,7 +34,7 @@ import ConflictModal, { ConflictInfo, ConflictResolution } from './ConflictModal
 import {
   SortField, SortOrder, ViewMode, GroupBy, ContextMenuType,
   MultiSelectBar, ContextMenu, FileInfoPanel,
-  FileListHeader, FolderContext, WorkspaceToolbar, RenameModal, NewFileModal, CompressModal, DownloadOptionsModal,
+  FileListHeader, WorkspaceToolbar, RenameModal, NewFileModal, CompressModal, DownloadOptionsModal,
   VirtualizedFileTable, VirtualizedFileGrid, type SharedFileInfo
 } from './filelist/index'
 import { getFileIcon } from '../utils/fileIcons'
@@ -86,6 +86,7 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
   const [copyTarget, setCopyTarget] = useState<FileInfo | null>(null)
   const [selectedFile, setSelectedFile] = useState<FileInfo | null>(null)
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set())
+  const [showDetailsPanel, setShowDetailsPanel] = useState(false)
   const [folderStats, setFolderStats] = useState<FolderStats | null>(null)
   const [loadingStats, setLoadingStats] = useState(false)
   const [editingFile, setEditingFile] = useState<FileInfo | null>(null)
@@ -394,6 +395,7 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
   useEffect(() => {
     setSelectedFile(null)
     setSelectedFiles(new Set())
+    setShowDetailsPanel(false)
     setFolderStats(null)
   }, [currentPath])
 
@@ -601,6 +603,7 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
   const clearSelection = useCallback(() => {
     setSelectedFiles(new Set())
     setSelectedFile(null)
+    setShowDetailsPanel(false)
     setFocusedIndex(-1)
     setIsSelectionMode(false)
   }, [])
@@ -1524,6 +1527,7 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
       )}
       <FileListHeader
         currentPath={currentPath}
+        listResponse={data}
         viewMode={viewMode}
         groupBy={groupBy}
         canGoBack={canGoBack()}
@@ -1536,11 +1540,6 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
         onLocalSearchChange={handleLocalSearchChange}
         isSearching={isSearching}
         searchResultCount={localSearchResults.length}
-      />
-      <FolderContext
-        currentPath={currentPath}
-        listResponse={data}
-        sharedFolders={sharedFolders}
       />
       <WorkspaceToolbar
         selectedCount={selectedFiles.size}
@@ -1705,10 +1704,10 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
     {/* End of file-list-container */}
 
     {/* Mobile overlay for details panel - rendered to body for proper overlay */}
-    {selectedFile && createPortal(
+    {selectedFile && showDetailsPanel && createPortal(
       <div
         className="mobile-panel-overlay"
-        onClick={() => setSelectedFile(null)}
+        onClick={() => setShowDetailsPanel(false)}
         aria-hidden="true"
       />,
       document.body
@@ -1717,7 +1716,7 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
     {/* File Details Panel - Rendered via Portal to details-sidebar-root in App.tsx */}
     {document.getElementById('details-sidebar-root') && createPortal(
       <FileInfoPanel
-        selectedFile={selectedFile}
+        selectedFile={showDetailsPanel ? selectedFile : null}
         thumbnailUrl={thumbnailUrl}
         folderStats={folderStats}
         loadingStats={loadingStats}
@@ -1728,7 +1727,7 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
         tagInput={tagInput}
         tagSuggestions={tagSuggestions}
         isSpecialShareView={isSpecialShareView}
-        onClose={() => setSelectedFile(null)}
+        onClose={() => setShowDetailsPanel(false)}
         onView={(file) => setViewingFile(file)}
         onDownload={(file) => downloadFileDirect(file.path)}
         onShare={(file) => setShareTarget(file)}
@@ -1816,6 +1815,7 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
         onShowProperties={isMobile ? (file: FileInfo) => {
           closeContextMenu()
           setSelectedFile(file)
+          setShowDetailsPanel(true)
         } : undefined}
         onEnterSelectionMode={isMobile ? (file: FileInfo) => {
           closeContextMenu()
@@ -1852,8 +1852,12 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
           if (selectedSingleFile) setShareTarget(selectedSingleFile)
         }}
         onDetails={() => {
-          if (selectedSingleFile) setSelectedFile(selectedSingleFile)
+          if (selectedSingleFile) {
+            setSelectedFile(selectedSingleFile)
+            setShowDetailsPanel((prev) => !prev)
+          }
         }}
+        isDetailsOpen={showDetailsPanel && !!selectedFile}
         onMore={handleSelectedFileMore}
         onClear={clearSelection}
         selectedFileName={selectedSingleFile?.name}
@@ -2062,7 +2066,7 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
       <MobileFAB
         onUploadClick={onUploadClick}
         onNewFolderClick={onNewFolderClick}
-        hidden={isSelectionMode || selectedFiles.size > 1 || !!selectedFile || !!contextMenu}
+        hidden={isSelectionMode || selectedFiles.size > 1 || (!!selectedFile && showDetailsPanel) || !!contextMenu}
       />
     </div>
   )

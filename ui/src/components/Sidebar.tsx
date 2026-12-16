@@ -713,7 +713,7 @@ function Sidebar({ currentPath, onNavigate, onAdminClick, isTrashView, isAdminMo
             v{versionInfo?.version || '0.0.0'}
           </span>
           <a
-            href="https://github.com/svrforum/filehatch"
+            href="https://github.com/freethesky/FileHatch"
             target="_blank"
             rel="noopener noreferrer"
             className="github-link"

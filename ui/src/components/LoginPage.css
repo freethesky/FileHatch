@@ -157,10 +157,12 @@
   margin-bottom: 10px;
 }
 
-.login-form .checkbox-label {
-  display: flex;
+.login-form .form-group label.checkbox-label {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  white-space: nowrap;
+  margin-bottom: 0;
   cursor: pointer;
   user-select: none;
 }

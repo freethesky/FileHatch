@@ -161,4 +161,31 @@ describe('FileList 선택 작업 연결', () => {
     expect(downloadFileDirectMock).not.toHaveBeenCalled()
     expect(await screen.findByText('다운로드 방식 선택')).toBeInTheDocument()
   })
+
+  it('상세 버튼을 클릭하면 상세 패널 열림 상태를 토글한다', async () => {
+    const interaction = userEvent.setup()
+    renderFileList()
+
+    const fileName = await screen.findByText('계약서.pdf')
+    fireEvent.click(fileName.closest('.file-row')!)
+
+    const openBtn = screen.getByRole('button', { name: '계약서.pdf 상세 열기' })
+    expect(openBtn).toHaveAttribute('aria-pressed', 'false')
+
+    await interaction.click(openBtn)
+    const closeBtn = screen.getByRole('button', { name: '계약서.pdf 상세 닫기' })
+    expect(closeBtn).toHaveAttribute('aria-pressed', 'true')
+
+    await interaction.click(closeBtn)
+    expect(screen.getByRole('button', { name: '계약서.pdf 상세 열기' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('통합 헤더에 폴더 이름, 항목 요약, 설명을 중복 없이 표시한다', async () => {
+    renderFileList()
+
+    await screen.findByText('계약서.pdf')
+    expect(screen.getByRole('heading', { level: 1, name: '팀' })).toBeInTheDocument()
+    expect(screen.getByLabelText('폴더 요약')).toHaveTextContent('1개 항목 · 1 KB')
+    expect(screen.getByText('읽기 전용 공유 폴더')).toBeInTheDocument()
+  })
 })

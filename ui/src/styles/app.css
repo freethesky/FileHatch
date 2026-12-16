@@ -72,10 +72,32 @@
 }
 
 @media (min-width: 769px) {
+  .app--user-workspace {
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .app--user-workspace .app-container {
+    flex: 1;
+    min-height: 0;
+  }
+
   .app--user-workspace .sidebar {
-    height: auto;
+    height: 100%;
     position: static;
     top: auto;
+    overflow: hidden;
+  }
+
+  .app--user-workspace .workspace-main {
+    overflow-y: auto;
+    height: 100%;
+  }
+
+  .app--user-workspace .details-sidebar {
+    overflow-y: auto;
+    height: 100%;
   }
 }
 

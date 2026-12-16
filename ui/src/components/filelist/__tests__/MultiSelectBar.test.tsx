@@ -82,4 +82,12 @@ describe('MultiSelectBar', () => {
     expect(screen.getByRole('button', { name: '분기별 계획서.pdf 공유' })).toBeDisabled()
     expect(screen.getByRole('button', { name: '분기별 계획서.pdf 상세 열기' })).toBeEnabled()
   })
+
+  it('상세 패널이 열려 있으면 상세 버튼에 눌림 상태와 닫기 라벨을 표시한다', () => {
+    renderBar({ isDetailsOpen: true })
+
+    const detailsBtn = screen.getByRole('button', { name: '분기별 계획서.pdf 상세 닫기' })
+    expect(detailsBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(detailsBtn).toHaveClass('active')
+  })
 })

@@ -8,6 +8,7 @@ export interface MultiSelectBarProps {
   onDelete: () => void
   onShare: () => void
   onDetails: () => void
+  isDetailsOpen?: boolean
   onMore: (event: React.MouseEvent<HTMLButtonElement>) => void
   onClear: () => void
   isReadonly?: boolean
@@ -21,6 +22,7 @@ function MultiSelectBar({
   onDelete,
   onShare,
   onDetails,
+  isDetailsOpen = false,
   onMore,
   onClear,
   isReadonly = false,
@@ -87,9 +89,10 @@ function MultiSelectBar({
       {isSingleSelection ? (
         <>
           <button
-            className="multi-action-btn"
+            className={`multi-action-btn ${isDetailsOpen ? 'active' : ''}`}
             onClick={(e) => { e.stopPropagation(); onDetails(); }}
-            aria-label={`${itemLabel} 상세 열기`}
+            aria-label={isDetailsOpen ? `${itemLabel} 상세 닫기` : `${itemLabel} 상세 열기`}
+            aria-pressed={isDetailsOpen}
           >
             상세
           </button>

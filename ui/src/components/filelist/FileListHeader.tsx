@@ -2,11 +2,19 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { ViewMode, GroupBy } from './types'
+import { formatFileSize, type ListFilesResponse } from '../../api/files'
 import type { SharedFolderWithPermission } from '../../api/sharedFolders'
 import { buildPathBreadcrumbs } from './pathBreadcrumbs'
 
+const SPECIAL_VIEW_DESCRIPTIONS: Record<string, string> = {
+  '/shared-with-me': '다른 사용자가 나에게 공유한 파일과 폴더입니다.',
+  '/shared-by-me': '내가 다른 사용자에게 공유한 파일과 폴더입니다.',
+  '/link-shares': '링크로 공유 중인 파일과 폴더입니다.',
+}
+
 interface FileListHeaderProps {
   currentPath: string
+  listResponse?: Pick<ListFilesResponse, 'path' | 'total' | 'totalSize'>
   viewMode: ViewMode
   groupBy: GroupBy
   canGoBack: boolean
@@ -24,6 +32,7 @@ interface FileListHeaderProps {
 
 function FileListHeader({
   currentPath,
+  listResponse,
   viewMode,
   groupBy,
   canGoBack,
@@ -85,42 +94,70 @@ function FileListHeader({
 
   const groupByLabel = groupBy === 'folders_first' ? '폴더 우선' : groupBy === 'files_first' ? '파일 우선' : '구분 없음'
   const breadcrumbs = buildPathBreadcrumbs(currentPath, sharedFolders)
+  const pathParts = currentPath.split('/').filter(Boolean)
+  const sharedFolder = pathParts[0] === 'shared' && pathParts[1]
+    ? sharedFolders.find((folder) => folder.name === pathParts[1])
+    : undefined
+  const description = sharedFolder?.description || SPECIAL_VIEW_DESCRIPTIONS[currentPath]
 
   return (
     <div className="file-list-header">
-      <nav className="breadcrumb" aria-label="현재 위치">
-        {canGoBack && (
-          <button type="button" className="back-btn" onClick={onGoBack} title="상위 폴더로 이동" aria-label="상위 폴더로 이동">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <path d="M19 12H5M12 19L5 12L12 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-          </button>
-        )}
-        {breadcrumbs.map((breadcrumb, index) => {
-          const isCurrent = index === breadcrumbs.length - 1
-          const isNavigable = breadcrumb.navigable !== false
-          return (
-            <span className="breadcrumb-stage" key={breadcrumb.path}>
-              {index > 0 ? <span className="breadcrumb-separator" aria-hidden="true">›</span> : null}
-              <button
-                type="button"
-                className="breadcrumb-link"
-                onClick={() => { if (isNavigable) onNavigate(breadcrumb.path) }}
-                aria-current={isCurrent ? 'page' : undefined}
-                disabled={isCurrent || !isNavigable}
-                title={!isNavigable ? '공유 드라이브 최상위로는 이동할 수 없습니다.' : undefined}
-              >
-                {breadcrumb.label}
+      <div className="file-list-header-main">
+        <div className="file-list-header-title-row">
+          <nav className="breadcrumb" aria-label="현재 위치">
+            {canGoBack && (
+              <button type="button" className="back-btn" onClick={onGoBack} title="상위 폴더로 이동" aria-label="상위 폴더로 이동">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                  <path d="M19 12H5M12 19L5 12L12 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
               </button>
+            )}
+            {breadcrumbs.map((breadcrumb, index) => {
+              const isCurrent = index === breadcrumbs.length - 1
+              const isNavigable = breadcrumb.navigable !== false
+              return (
+                <span className="breadcrumb-stage" key={breadcrumb.path}>
+                  {index > 0 ? <span className="breadcrumb-separator" aria-hidden="true">›</span> : null}
+                  {isCurrent ? (
+                    <h1 className="breadcrumb-current-title" aria-current="page">
+                      {breadcrumb.label}
+                    </h1>
+                  ) : (
+                    <button
+                      type="button"
+                      className="breadcrumb-link"
+                      onClick={() => { if (isNavigable) onNavigate(breadcrumb.path) }}
+                      disabled={!isNavigable}
+                      title={!isNavigable ? '공유 드라이브 최상위로는 이동할 수 없습니다.' : undefined}
+                    >
+                      {breadcrumb.label}
+                    </button>
+                  )}
+                </span>
+              )
+            })}
+          </nav>
+          {localSearchQuery ? (
+            <span className="local-search-summary" aria-live="polite">
+              {isSearching ? '검색 중...' : `${searchResultCount ?? 0}개 검색 결과`}
             </span>
-          )
-        })}
-      </nav>
-      {localSearchQuery ? (
-        <span className="local-search-summary" aria-live="polite">
-          {isSearching ? '검색 중...' : `${searchResultCount ?? 0}개 검색 결과`}
-        </span>
-      ) : null}
+          ) : (listResponse || typeof sharedFolder?.memberCount === 'number') ? (
+            <div className="file-list-header-meta">
+              {listResponse ? (
+                <span className="folder-context-summary" aria-label="폴더 요약">
+                  {listResponse.total}개 항목 · {formatFileSize(listResponse.totalSize)}
+                </span>
+              ) : null}
+              {typeof sharedFolder?.memberCount === 'number' ? (
+                <span className="folder-context-members">회원 {sharedFolder.memberCount}명</span>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        {description ? (
+          <p className="file-list-header-description">{description}</p>
+        ) : null}
+      </div>
 
       <div className="view-options">
         {/* 로컬 검색 */}

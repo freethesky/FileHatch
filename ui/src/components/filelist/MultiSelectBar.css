@@ -78,6 +78,17 @@
   background: color-mix(in srgb, var(--text-on-primary) 16%, transparent);
 }
 
+.multi-select-bar .multi-action-btn.active {
+  border-color: var(--text-on-primary);
+  background: var(--text-on-primary);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.multi-select-bar .multi-action-btn.active:hover {
+  background: color-mix(in srgb, var(--text-on-primary) 90%, transparent);
+}
+
 .multi-select-bar .multi-action-btn.danger {
   border-color: color-mix(in srgb, var(--color-error-light) 75%, var(--text-on-primary));
   background: var(--color-error-light);

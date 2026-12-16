@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/svrforum/FileHatch/api/appconfig"
 )
 
 // External storage credentials, SMB passwords and TOTP seeds were each
@@ -149,7 +151,7 @@ func GetKeyring(purpose keyPurpose) *Keyring {
 func loadOrCreatePersistedKey(purpose keyPurpose, spec keyringSpec) []byte {
 	configPath := os.Getenv("FH_CONFIG_PATH")
 	if configPath == "" {
-		configPath = defaultConfigPath
+		configPath = appconfig.ConfigPath()
 	}
 	keyPath := filepath.Join(configPath, spec.fileName)
 
