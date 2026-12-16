@@ -1162,7 +1162,7 @@
 .admin-user-list-page .badge.locked,
 .admin-user-list-page .status-badge.locked {
   color: var(--color-error-dark);
-  background: var(--color-error-lighter);
+  background: var(--color-error-light);
 }
 
 .admin-user-list-page .btn-action.unlock,
@@ -1170,6 +1170,7 @@
   color: var(--color-warning-dark);
   border-color: var(--color-warning);
 }
+
 .admin-user-list-page .user-pagination {
   display: flex;
   align-items: center;

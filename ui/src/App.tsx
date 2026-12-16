@@ -142,6 +142,8 @@ function App() {
   // Determine current view from URL
   const isAdminMode = location.pathname.startsWith('/fhadmin')
   const isTrashView = location.pathname === '/trash'
+  const isUserWorkspace = !isAdminMode && !isTrashView
+  const isFloatingShell = isUserWorkspace || isAdminMode || isTrashView
 
   // Get admin view from URL
   const getAdminView = (): AdminView => {
@@ -360,21 +362,19 @@ function App() {
 
   return (
     <ErrorBoundary>
-      <div className="app">
+      <div className={`app ${isFloatingShell ? 'app--user-workspace' : ''}`}>
         <Header
           onProfileClick={() => setProfileOpen(true)}
           onNavigate={handleNavigate}
           onFileSelect={handleFileSelect}
-          currentPath={currentPath}
           isAdminMode={isAdminMode}
+          isWorkspace={isFloatingShell}
           onMenuClick={() => setMobileSidebarOpen(true)}
         />
-        <div className={`app-container ${isAdminMode || isTrashView ? 'no-details-panel' : ''}`}>
+        <div className={`app-container ${isAdminMode || isTrashView ? 'no-details-panel' : ''} ${isFloatingShell ? 'workspace-surface' : ''}`}>
           <Sidebar
             currentPath={currentPath}
             onNavigate={handleNavigate}
-            onUploadClick={() => setUploadModalOpen(true)}
-            onNewFolderClick={() => setFolderModalOpen(true)}
             onAdminClick={handleAdminClick}
             isTrashView={isTrashView}
             isAdminMode={isAdminMode}
@@ -383,7 +383,7 @@ function App() {
             isMobileOpen={isMobileSidebarOpen}
             onMobileClose={() => setMobileSidebarOpen(false)}
           />
-          <main className="main-content">
+          <main className={`main-content ${isFloatingShell ? 'workspace-main' : ''}`}>
             <Suspense fallback={<FileListSkeleton />}>
               <Routes>
               <Route path="/" element={
@@ -537,7 +537,7 @@ function App() {
           </main>
           {/* Portal target for FileDetailsPanel - only shown when not in admin/trash mode */}
           {!isAdminMode && !isTrashView && (
-            <div id="details-sidebar-root" className="details-sidebar" />
+            <aside id="details-sidebar-root" className="details-sidebar" aria-label="파일 상세" />
           )}
         </div>
 

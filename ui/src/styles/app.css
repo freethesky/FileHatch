@@ -48,6 +48,52 @@
   top: var(--header-height);
 }
 
+/* V5 floating shell (user workspace & admin center): floating header above one connected body surface. */
+.app--user-workspace {
+  padding: 0 var(--workspace-outer-gap) var(--workspace-outer-gap);
+  background: var(--bg-secondary);
+}
+
+.app--user-workspace .app-container {
+  width: min(100%, var(--workspace-max-width));
+  margin: var(--workspace-outer-gap) auto 0;
+  min-height: 0;
+  border: 1px solid var(--border-light);
+  border-radius: var(--workspace-radius);
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.app--user-workspace .sidebar {
+  min-height: 0;
+  border-right: 1px solid var(--border-light);
+  box-shadow: none;
+}
+
+@media (min-width: 769px) {
+  .app--user-workspace .sidebar {
+    height: auto;
+    position: static;
+    top: auto;
+  }
+}
+
+.app--user-workspace .workspace-main {
+  min-height: 0;
+  padding: var(--content-padding);
+}
+
+.app--user-workspace .details-sidebar {
+  height: auto;
+  min-height: 0;
+  position: static;
+  top: auto;
+  border-left: 1px solid var(--border-light);
+  background: transparent;
+  box-shadow: none;
+}
+
 .admin-skeleton {
   display: flex;
   flex-direction: column;
@@ -74,6 +120,15 @@
 
 /* Mobile Responsive */
 @media (max-width: 768px) {
+  .app--user-workspace {
+    padding: 0 var(--spacing-md) var(--spacing-md);
+  }
+
+  .app--user-workspace .app-container {
+    margin-top: var(--workspace-outer-gap);
+    border-radius: var(--radius-lg);
+  }
+
   .app-container {
     grid-template-columns: 1fr;
     grid-template-areas: "main";
@@ -117,6 +172,13 @@
     z-index: var(--z-drawer);
     border-left: none;
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.15);
+  }
+
+  .app--user-workspace .details-sidebar {
+    position: fixed;
+    height: auto;
+    border-left: none;
     box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.15);
   }
 }

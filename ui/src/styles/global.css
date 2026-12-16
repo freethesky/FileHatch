@@ -62,6 +62,9 @@
   --details-panel-width: 320px;
   --header-height: 60px;
   --mobile-header-height: 56px;
+  --workspace-outer-gap: clamp(18px, 2vw, 24px);
+  --workspace-radius: var(--radius-xl);
+  --workspace-max-width: 1680px;
 
   /* Background - Apple/Toss-like layering */
   --bg-primary: #FFFFFF;
@@ -190,7 +193,6 @@
   --z-local-overlay: 10;
   --z-local-popover: 20;
   --z-sticky: 100;
-  --z-fab: 900;
   --z-header: 1100;
   --z-drawer-backdrop: 1150;
   --z-drawer: 1200;

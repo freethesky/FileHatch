@@ -2,21 +2,19 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { ViewMode, GroupBy } from './types'
-import { formatFileSize } from '../../api/files'
+import type { SharedFolderWithPermission } from '../../api/sharedFolders'
+import { buildPathBreadcrumbs } from './pathBreadcrumbs'
 
 interface FileListHeaderProps {
   currentPath: string
   viewMode: ViewMode
   groupBy: GroupBy
-  selectedCount: number
-  totalCount: number
-  totalSize: number
   canGoBack: boolean
   onGoBack: () => void
+  onNavigate: (path: string) => void
   onViewModeChange: (mode: ViewMode) => void
   onGroupByChange: (groupBy: GroupBy) => void
-  onRefresh: () => void
-  getPathDisplayName: (path: string) => string
+  sharedFolders: SharedFolderWithPermission[]
   // 로컬 검색
   localSearchQuery: string
   onLocalSearchChange: (query: string) => void
@@ -28,15 +26,12 @@ function FileListHeader({
   currentPath,
   viewMode,
   groupBy,
-  selectedCount,
-  totalCount,
-  totalSize,
   canGoBack,
   onGoBack,
+  onNavigate,
   onViewModeChange,
   onGroupByChange,
-  onRefresh,
-  getPathDisplayName,
+  sharedFolders,
   localSearchQuery,
   onLocalSearchChange,
   isSearching,
@@ -89,30 +84,43 @@ function FileListHeader({
   }
 
   const groupByLabel = groupBy === 'folders_first' ? '폴더 우선' : groupBy === 'files_first' ? '파일 우선' : '구분 없음'
+  const breadcrumbs = buildPathBreadcrumbs(currentPath, sharedFolders)
 
   return (
     <div className="file-list-header">
-      <div className="breadcrumb">
+      <nav className="breadcrumb" aria-label="현재 위치">
         {canGoBack && (
-          <button className="back-btn" onClick={onGoBack} title="상위 폴더로 이동">
+          <button type="button" className="back-btn" onClick={onGoBack} title="상위 폴더로 이동" aria-label="상위 폴더로 이동">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
               <path d="M19 12H5M12 19L5 12L12 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
             </svg>
           </button>
         )}
-        <h2 className="current-path">
-          {getPathDisplayName(currentPath)}
-        </h2>
-        <span className="file-count">
-          {localSearchQuery ? (
-            isSearching ? '검색 중...' : `${searchResultCount ?? 0}개 검색 결과`
-          ) : selectedCount > 1 ? (
-            `${selectedCount}개 선택됨`
-          ) : (
-            `${totalCount}개 항목 · ${formatFileSize(totalSize)}`
-          )}
+        {breadcrumbs.map((breadcrumb, index) => {
+          const isCurrent = index === breadcrumbs.length - 1
+          const isNavigable = breadcrumb.navigable !== false
+          return (
+            <span className="breadcrumb-stage" key={breadcrumb.path}>
+              {index > 0 ? <span className="breadcrumb-separator" aria-hidden="true">›</span> : null}
+              <button
+                type="button"
+                className="breadcrumb-link"
+                onClick={() => { if (isNavigable) onNavigate(breadcrumb.path) }}
+                aria-current={isCurrent ? 'page' : undefined}
+                disabled={isCurrent || !isNavigable}
+                title={!isNavigable ? '공유 드라이브 최상위로는 이동할 수 없습니다.' : undefined}
+              >
+                {breadcrumb.label}
+              </button>
+            </span>
+          )
+        })}
+      </nav>
+      {localSearchQuery ? (
+        <span className="local-search-summary" aria-live="polite">
+          {isSearching ? '검색 중...' : `${searchResultCount ?? 0}개 검색 결과`}
         </span>
-      </div>
+      ) : null}
 
       <div className="view-options">
         {/* 로컬 검색 */}
@@ -181,17 +189,6 @@ function FileListHeader({
               <rect x="3" y="17" width="18" height="5" rx="1" stroke="currentColor" strokeWidth="1.5"/>
             </svg>
           )}
-        </button>
-        <button
-          className="view-btn refresh-btn"
-          onClick={onRefresh}
-          title="새로고침"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-            <path d="M1 4V10H7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-            <path d="M23 20V14H17" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-            <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M23 14L18.36 18.36A9 9 0 0 1 3.51 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
         </button>
         <button
           className={`view-btn ${viewMode === 'list' ? 'active' : ''}`}

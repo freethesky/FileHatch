@@ -34,8 +34,8 @@ import ConflictModal, { ConflictInfo, ConflictResolution } from './ConflictModal
 import {
   SortField, SortOrder, ViewMode, GroupBy, ContextMenuType,
   MultiSelectBar, ContextMenu, FileInfoPanel,
-  FileListHeader, RenameModal, NewFileModal, CompressModal, DownloadOptionsModal,
-  VirtualizedFileTable, VirtualizedFileGrid
+  FileListHeader, FolderContext, WorkspaceToolbar, RenameModal, NewFileModal, CompressModal, DownloadOptionsModal,
+  VirtualizedFileTable, VirtualizedFileGrid, type SharedFileInfo
 } from './filelist/index'
 import { getFileIcon } from '../utils/fileIcons'
 import { formatRelativeDate, formatFullDateTime } from '../utils/dateUtils'
@@ -587,6 +587,23 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
     },
     [currentPath, sharedFolders],
   )
+
+  const sharedFolderName = currentPath.startsWith('/shared/')
+    ? currentPath.substring(8).split('/')[0]
+    : undefined
+  const currentSharedFolder = sharedFolderName
+    ? sharedFolders.find((folder) => folder.name === sharedFolderName)
+    : undefined
+  const isWorkspaceReadonly = isExternalReadonly
+    || isSpecialShareView
+    || (currentSharedFolder?.permissionLevel !== undefined && currentSharedFolder.permissionLevel !== PERMISSION_READ_WRITE)
+
+  const clearSelection = useCallback(() => {
+    setSelectedFiles(new Set())
+    setSelectedFile(null)
+    setFocusedIndex(-1)
+    setIsSelectionMode(false)
+  }, [])
 
   // Check if file is editable (text-based)
   const isEditableFile = useCallback((file: FileInfo): boolean => {
@@ -1401,6 +1418,8 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
     containerRef,
     fileRowRefs,
     modalsOpen,
+    isContextMenuOpen: !!contextMenu,
+    onClearSelection: clearSelection,
     canGoBack: canGoBack(),
     onGoBack: goBack,
     onDoubleClick: handleItemDoubleClick,
@@ -1430,38 +1449,44 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
     return sortOrder === 'asc' ? '↑' : '↓'
   }
 
-  // Get display name for path
-  const getPathDisplayName = (path: string): string => {
-    if (path === '/') return '홈'
-    if (path === '/home') return '내 파일'
-    if (path === '/shared') return '공유 드라이브'
+  const selectedDisplayFiles = displayFiles.filter((file) => selectedFiles.has(file.path))
+  const isSelectionResolved = selectedDisplayFiles.length === selectedFiles.size
+  const selectedSingleFile = isSelectionResolved && selectedDisplayFiles.length === 1
+    ? selectedDisplayFiles[0]
+    : undefined
 
-    // Handle shared folder paths
-    const parts = path.split('/').filter(Boolean)
-    if (parts[0] === 'shared' && parts.length >= 2) {
-      // parts[1] is the folder name - check if it's a shared drive
-      const folderName = parts[1]
-      const folder = sharedFolders.find(f => f.name === folderName)
-      if (folder) {
-        // If we're at the shared folder root, show folder name
-        if (parts.length === 2) {
-          return folder.name
-        }
-        // If we're in a subfolder, show the subfolder name
-        return parts[parts.length - 1]
-      }
+  const handleBackgroundClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    closeContextMenu()
+
+    const target = event.target as HTMLElement
+    if (target.closest('.file-row, .file-card, .file-table-header, .workspace-toolbar, .file-list-header, .folder-context, button, a, input, select, textarea, .context-menu, .multi-select-bar')) {
+      return
     }
 
-    // Get last segment for nested paths
-    return parts[parts.length - 1] || '홈'
-  }
+    clearSelection()
+  }, [clearSelection, closeContextMenu])
+
+  const handleSelectedFileMore = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
+    if (!selectedSingleFile) return
+
+    const rect = event.currentTarget.getBoundingClientRect()
+    setContextMenu({
+      type: 'file',
+      x: rect.right,
+      y: rect.top,
+      file: selectedSingleFile,
+      selectedPaths: selectedDisplayFiles.map((file) => file.path),
+    })
+  }, [selectedDisplayFiles, selectedSingleFile])
+
+  const selectedLinkShare = isLinkSharesView ? selectedFile as SharedFileInfo | null : null
 
   return (
     <div className="file-list-wrapper">
     <div
       className={`file-list-container ${isDraggingFiles ? 'dragging-files' : ''} ${isMarqueeSelecting ? 'marquee-selecting' : ''}`}
       ref={containerRef}
-      onClick={closeContextMenu}
+      onClick={handleBackgroundClick}
       onContextMenu={handleBackgroundContextMenu}
       onDragOver={handleFileDragOver}
       onDragEnter={handleFileDragEnter}
@@ -1501,19 +1526,32 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
         currentPath={currentPath}
         viewMode={viewMode}
         groupBy={groupBy}
-        selectedCount={selectedFiles.size}
-        totalCount={data?.total || displayFiles.length}
-        totalSize={data?.totalSize || 0}
         canGoBack={canGoBack()}
         onGoBack={goBack}
+        onNavigate={onNavigate}
         onViewModeChange={toggleViewMode}
         onGroupByChange={(g) => { setGroupBy(g); localStorage.setItem('fileGroupBy', g) }}
-        onRefresh={() => queryClient.invalidateQueries({ queryKey: ['files', currentPath] })}
-        getPathDisplayName={getPathDisplayName}
+        sharedFolders={sharedFolders}
         localSearchQuery={localSearchQuery}
         onLocalSearchChange={handleLocalSearchChange}
         isSearching={isSearching}
         searchResultCount={localSearchResults.length}
+      />
+      <FolderContext
+        currentPath={currentPath}
+        listResponse={data}
+        sharedFolders={sharedFolders}
+      />
+      <WorkspaceToolbar
+        selectedCount={selectedFiles.size}
+        isReadonly={isWorkspaceReadonly}
+        onRefresh={() => queryClient.invalidateQueries({ queryKey: ['files', currentPath] })}
+        onNewFolder={onNewFolderClick}
+        onUpload={onUploadClick}
+        onDelete={handleBulkDelete}
+        onCopyLink={typeof selectedLinkShare?.linkToken === 'string'
+          ? () => handleCopyShareLink(selectedLinkShare)
+          : undefined}
       />
 
       {isLoadingFiles && (
@@ -1716,7 +1754,7 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
         isSharedWithMeView={isSharedWithMeView}
         isSharedByMeView={isSharedByMeView}
         isLinkSharesView={isLinkSharesView}
-        isReadonly={isExternalReadonly}
+        isReadonly={isWorkspaceReadonly}
         showNewFileSubmenu={showNewFileSubmenu}
         fileTypeOptions={fileTypeOptions}
         onlyOfficeAvailable={onlyOfficeAvailable}
@@ -1788,23 +1826,38 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
 
       {/* Multi-select action bar */}
       <MultiSelectBar
-        selectedCount={selectedFiles.size}
+        selectedCount={isSelectionResolved ? selectedDisplayFiles.length : 0}
         onDownload={() => {
-          const paths = Array.from(selectedFiles)
+          if (selectedFiles.size === 1 && selectedSingleFile) {
+            if (selectedSingleFile.isDir) {
+              handleMultiDownload([selectedSingleFile.path])
+            } else {
+              downloadFileDirect(selectedSingleFile.path)
+            }
+            return
+          }
+          const paths = selectedDisplayFiles.map((file) => file.path)
           if (paths.length > 0) {
             handleMultiDownload(paths)
           }
         }}
         onCompress={() => {
-          const paths = Array.from(selectedFiles)
+          const paths = selectedDisplayFiles.map((file) => file.path)
           if (paths.length > 0) {
             handleCompress(paths)
           }
         }}
         onDelete={handleBulkDelete}
-        onClear={() => { setSelectedFiles(new Set()); setIsSelectionMode(false) }}
-        isReadonly={isExternalReadonly}
-        isSelectionMode={isSelectionMode}
+        onShare={() => {
+          if (selectedSingleFile) setShareTarget(selectedSingleFile)
+        }}
+        onDetails={() => {
+          if (selectedSingleFile) setSelectedFile(selectedSingleFile)
+        }}
+        onMore={handleSelectedFileMore}
+        onClear={clearSelection}
+        selectedFileName={selectedSingleFile?.name}
+        isReadonly={isWorkspaceReadonly}
       />
 
       <ConfirmModal

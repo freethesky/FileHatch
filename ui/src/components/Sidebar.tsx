@@ -23,8 +23,6 @@ export type AdminView = 'users' | 'shared-folders' | 'external-storages' | 'sett
 interface SidebarProps {
   currentPath: string
   onNavigate: (path: string) => void
-  onUploadClick: () => void
-  onNewFolderClick: () => void
   onAdminClick?: () => void
   isTrashView?: boolean
   isAdminMode?: boolean
@@ -146,7 +144,7 @@ const icons: Record<string, JSX.Element> = {
   ),
 }
 
-function Sidebar({ currentPath, onNavigate, onUploadClick, onNewFolderClick, onAdminClick, isTrashView, isAdminMode, adminView, onExitAdminMode, isMobileOpen, onMobileClose }: SidebarProps) {
+function Sidebar({ currentPath, onNavigate, onAdminClick, isTrashView, isAdminMode, adminView, onExitAdminMode, isMobileOpen, onMobileClose }: SidebarProps) {
   const { items, downloads, togglePanel, clearCompleted, clearCompletedDownloads } = useUploadStore()
   const { items: transferItems, clearCompleted: clearCompletedTransfers } = useTransferStore()
   const { user, token } = useAuthStore()
@@ -268,25 +266,9 @@ function Sidebar({ currentPath, onNavigate, onUploadClick, onNewFolderClick, onA
         className={`sidebar-overlay ${isMobileOpen ? 'visible' : ''}`}
         onClick={onMobileClose}
       />
-      <aside className={`sidebar ${isAdminMode ? 'admin-mode' : ''} ${isMobileOpen ? 'mobile-open' : ''}`}>
+      <aside className={`sidebar ${!isAdminMode && !isTrashView ? 'workspace-sidebar-drawer' : ''} ${isAdminMode ? 'admin-mode' : ''} ${isMobileOpen ? 'mobile-open' : ''}`}>
       {!isAdminMode ? (
         <>
-          <div className="sidebar-actions">
-            <button className="upload-btn" onClick={onUploadClick} aria-label="파일 업로드">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M21 15V19C21 19.5304 20.7893 20.0391 20.4142 20.4142C20.0391 20.7893 19.5304 21 19 21H5C4.46957 21 3.96086 20.7893 3.58579 20.4142C3.21071 20.0391 3 19.5304 3 19V15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                <path d="M17 8L12 3L7 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                <path d="M12 3V15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-              <span>업로드</span>
-            </button>
-            <button className="new-folder-btn" onClick={onNewFolderClick} title="새 폴더" aria-label="새 폴더 만들기">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                <path d="M12 5V19M5 12H19" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-              </svg>
-            </button>
-          </div>
-
           <nav className="nav-menu">
             {user && (preferences.sidebarOrder.length > 0 ? preferences.sidebarOrder : ['files', 'recent', 'shared-drives', 'external-storages', 'sharing', 'trash']).map(section => {
               if (preferences.sidebarHidden.includes(section)) return null
@@ -557,24 +539,13 @@ function Sidebar({ currentPath, onNavigate, onUploadClick, onNewFolderClick, onA
         {/* Admin Mode Toggle Button */}
         {user?.isAdmin && (
           isAdminMode ? (
-            <button
-              className="admin-btn exit-admin"
-              onClick={() => { onExitAdminMode?.(); onMobileClose?.() }}
-            >
+            <button className="admin-btn exit-admin" onClick={onExitAdminMode}>
               {icons.back}
               <span>일반 모드로</span>
             </button>
           ) : (
             onAdminClick && (
-              /*
-               * Close the drawer like every nav link does. Without it the
-               * mobile sidebar stayed open on top of the admin screen and
-               * nothing behind it could be tapped.
-               */
-              <button
-                className="admin-btn"
-                onClick={() => { onAdminClick(); onMobileClose?.() }}
-              >
+              <button className="admin-btn" onClick={onAdminClick}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
                   <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2"/>
                   <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>

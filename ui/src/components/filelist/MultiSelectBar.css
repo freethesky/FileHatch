@@ -1,19 +1,19 @@
 /* MultiSelectBar owned styles */
-
-/* Multi-select Action Bar */
 .multi-select-bar {
-  position: fixed;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
+  position: sticky;
+  bottom: var(--spacing-md);
+  margin: auto var(--spacing-md) var(--spacing-md);
   display: flex;
   align-items: center;
-  gap: var(--spacing-md);
-  padding: 12px 20px;
-  background: var(--bg-primary);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
+  gap: var(--spacing-sm);
+  width: auto;
+  max-width: calc(100% - (var(--spacing-md) * 2));
+  padding: var(--spacing-sm) var(--spacing-md);
+  overflow-x: auto;
+  background: var(--color-primary);
+  border: 1px solid var(--color-primary-hover);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-primary);
   z-index: var(--z-sticky);
   animation: slideUp 0.2s ease;
 }
@@ -21,45 +21,119 @@
 @keyframes slideUp {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(20px);
+    transform: translateY(20px);
   }
   to {
     opacity: 1;
-    transform: translateX(-50%) translateY(0);
+    transform: translateY(0);
   }
 }
 
+.multi-select-bar .multi-select-bar__selection {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  min-width: 0;
+  padding-right: var(--spacing-sm);
+  border-right: 1px solid color-mix(in srgb, var(--text-on-primary) 40%, transparent);
+}
+
 .multi-select-bar .select-count {
+  flex-shrink: 0;
   font-size: 14px;
   font-weight: 600;
-  color: var(--text-primary);
+  color: var(--text-on-primary);
+}
+
+.multi-select-bar .select-name {
+  min-width: 0;
+  max-width: 240px;
+  overflow: hidden;
+  color: var(--text-on-primary);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .multi-select-bar .multi-action-btn {
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
   gap: var(--spacing-sm);
-  padding: 8px 16px;
-  border-radius: var(--radius-md);
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--text-on-primary) 60%, transparent);
+  border-radius: var(--radius-sm);
   font-size: 14px;
   font-weight: 500;
-  background: var(--bg-secondary);
-  color: var(--text-primary);
+  background: transparent;
+  color: var(--text-on-primary);
   transition-property: var(--transition-interactive-properties);
   transition-duration: var(--duration-fast);
   transition-timing-function: var(--ease-standard);
 }
 
 .multi-select-bar .multi-action-btn:hover {
-  background: var(--bg-tertiary);
+  background: color-mix(in srgb, var(--text-on-primary) 16%, transparent);
 }
 
 .multi-select-bar .multi-action-btn.danger {
+  border-color: color-mix(in srgb, var(--color-error-light) 75%, var(--text-on-primary));
   background: var(--color-error-light);
   color: var(--color-error);
 }
 
 .multi-select-bar .multi-action-btn.danger:hover {
   background: var(--color-error);
-  color: white;
+  color: var(--text-on-primary);
+}
+
+.multi-select-bar .multi-action-btn:focus-visible {
+  outline: 2px solid var(--text-on-primary);
+  outline-offset: 2px;
+}
+
+.multi-select-bar .multi-action-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.multi-select-bar .multi-select-bar__clear {
+  margin-left: auto;
+}
+
+@media (max-width: 768px) {
+  .file-list-wrapper > .multi-select-bar {
+    position: sticky;
+    left: auto;
+    right: auto;
+    bottom: calc(var(--spacing-sm) + env(safe-area-inset-bottom));
+    margin: auto var(--spacing-sm) calc(var(--spacing-sm) + env(safe-area-inset-bottom));
+    transform: none;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .multi-select-bar .multi-select-bar__selection {
+    width: 100%;
+    justify-content: center;
+    padding-right: 0;
+    border-right: 0;
+  }
+
+  .multi-select-bar .select-name {
+    max-width: min(60vw, 240px);
+  }
+
+  .multi-select-bar .multi-select-bar__clear {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 375px) {
+  .file-list-wrapper > .multi-select-bar {
+    left: auto;
+    right: auto;
+  }
 }

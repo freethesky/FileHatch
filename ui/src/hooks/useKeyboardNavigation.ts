@@ -15,6 +15,8 @@ interface UseKeyboardNavigationProps {
   fileRowRefs: React.MutableRefObject<Map<string, HTMLDivElement>>
   // Modal states for ESC handling
   modalsOpen: boolean
+  isContextMenuOpen?: boolean
+  onClearSelection?: () => void
   // Navigation
   canGoBack: boolean
   onGoBack: () => void
@@ -43,6 +45,8 @@ export function useKeyboardNavigation({
   containerRef,
   fileRowRefs,
   modalsOpen,
+  isContextMenuOpen = false,
+  onClearSelection,
   canGoBack,
   onGoBack,
   onDoubleClick,
@@ -177,12 +181,15 @@ export function useKeyboardNavigation({
 
       // Escape works even in empty folders
       if (e.key === 'Escape') {
-        if (!modalsOpen) {
+        if (modalsOpen || isContextMenuOpen) return
+        if (onClearSelection) {
+          onClearSelection()
+        } else {
           setSelectedFile(null)
           setSelectedFiles(new Set())
           setFocusedIndex(-1)
-          selectionAnchorRef.current = -1
         }
+        selectionAnchorRef.current = -1
         return
       }
 
@@ -318,7 +325,7 @@ export function useKeyboardNavigation({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [
     displayFiles, focusedIndex, selectedFile, selectedFiles, viewMode,
-    containerRef, modalsOpen, canGoBack,
+    containerRef, modalsOpen, isContextMenuOpen, onClearSelection, canGoBack,
     setFocusedIndex, setSelectedFile, setSelectedFiles,
     onDoubleClick, onDelete, onBulkDelete, onRename,
     onCopy, onCut, onPaste, onUndo, onRedo, onGoBack, onPreview

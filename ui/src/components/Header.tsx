@@ -1,7 +1,6 @@
-import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
+import { useState, useCallback, useRef, useEffect } from 'react'
 import { useAuthStore } from '../stores/authStore'
 import { searchFiles, FileInfo, formatFileSize } from '../api/files'
-import { useSharedFolders } from '../hooks/useSharedFolders'
 import { useTheme } from '../contexts/ThemeContext'
 import SearchModal from './SearchModal'
 import { NotificationBell } from './NotificationBell'
@@ -13,17 +12,17 @@ interface HeaderProps {
   onFileSelect?: (filePath: string, parentPath: string) => void
   currentPath?: string
   isAdminMode?: boolean
+  isWorkspace?: boolean
   onMenuClick?: () => void
 }
 
-function Header({ onProfileClick, onNavigate, onFileSelect, currentPath = '/', isAdminMode = false, onMenuClick }: HeaderProps) {
+function Header({ onProfileClick, onNavigate, onFileSelect, isAdminMode = false, isWorkspace = false, onMenuClick }: HeaderProps) {
   const { user } = useAuthStore()
   const { theme, setTheme } = useTheme()
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<FileInfo[]>([])
   const [isSearching, setIsSearching] = useState(false)
   const [showResults, setShowResults] = useState(false)
-  const { sharedFolders } = useSharedFolders()
   const [isSearchModalOpen, setSearchModalOpen] = useState(false)
   const [searchModalQuery, setSearchModalQuery] = useState('')
   const searchRef = useRef<HTMLDivElement>(null)
@@ -110,43 +109,8 @@ function Header({ onProfileClick, onNavigate, onFileSelect, currentPath = '/', i
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  // Build breadcrumb items
-  const breadcrumbs = useMemo(() => {
-    if (!currentPath || currentPath === '/') return []
-
-    const parts = currentPath.split('/').filter(Boolean)
-    const items: { label: string; path: string }[] = []
-
-    let accumulatedPath = ''
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i]
-      accumulatedPath += '/' + part
-      let label = part
-
-      if (accumulatedPath === '/home') {
-        label = '내 파일'
-      } else if (accumulatedPath === '/shared') {
-        label = '공유 드라이브'
-      } else if (accumulatedPath === '/shared-with-me') {
-        label = '공유받은 파일'
-      } else if (parts[0] === 'shared' && i === 1) {
-        // This is a shared drive folder - check if it's a known folder
-        const folder = sharedFolders.find(f => f.name === part)
-        if (folder) {
-          label = folder.name
-        }
-      }
-
-      items.push({ label, path: accumulatedPath })
-    }
-
-    return items
-  }, [currentPath, sharedFolders])
-  const visibleBreadcrumbs = breadcrumbs.slice(-3)
-  const hiddenBreadcrumbs = breadcrumbs.slice(0, -visibleBreadcrumbs.length)
-
   return (
-    <header className="header">
+    <header className={`header ${isWorkspace ? 'workspace-header' : ''}`}>
       <div className="header-left">
         {/* Hamburger menu button - mobile only */}
         {onMenuClick && (
@@ -160,38 +124,6 @@ function Header({ onProfileClick, onNavigate, onFileSelect, currentPath = '/', i
           <img src="/icons/icon-72x72.png" alt="FileHatch" width="40" height="40" />
           <span className="logo-text">FileHatch</span>
         </div>
-        {visibleBreadcrumbs.length > 0 && (
-          <nav className="header-breadcrumb" aria-label="현재 폴더 경로">
-            <span className="breadcrumb-separator">/</span>
-            {hiddenBreadcrumbs.length > 0 && (
-              <span
-                className="breadcrumb-overflow"
-                title={`생략된 상위 경로: ${hiddenBreadcrumbs.map(item => item.label).join(' / ')}`}
-                aria-hidden="true"
-              >
-                …
-              </span>
-            )}
-            {hiddenBreadcrumbs.length > 0 && (
-              <span className="breadcrumb-separator">/</span>
-            )}
-            {visibleBreadcrumbs.map((item, index) => (
-              <span key={item.path} className="breadcrumb-item-wrapper">
-                <button
-                  className={`breadcrumb-link ${index === visibleBreadcrumbs.length - 1 ? 'current' : ''}`}
-                  onClick={() => onNavigate?.(item.path)}
-                  title={`${item.label} 폴더로 이동 (${item.path})`}
-                  aria-label={`${item.label} 폴더로 이동`}
-                >
-                  {item.label}
-                </button>
-                {index < visibleBreadcrumbs.length - 1 && (
-                  <span className="breadcrumb-separator">/</span>
-                )}
-              </span>
-            ))}
-          </nav>
-        )}
       </div>
       {!isAdminMode && (
         <div className="header-center" ref={searchRef}>
@@ -212,7 +144,7 @@ function Header({ onProfileClick, onNavigate, onFileSelect, currentPath = '/', i
             />
             {isSearching && <div className="search-spinner" />}
             {searchQuery.trim() && !isSearching && (
-              <button className="search-expand-btn" onClick={openSearchModal} title="전체 검색" aria-label="전체 검색 열기">
+              <button className="search-expand-btn header-touch-target" onClick={openSearchModal} title="전체 검색" aria-label="전체 검색 열기">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
                   <path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
@@ -283,7 +215,7 @@ function Header({ onProfileClick, onNavigate, onFileSelect, currentPath = '/', i
         </button>
         <NotificationBell />
         {user && (
-          <button className="avatar-btn" onClick={onProfileClick} title={user.username} aria-label={`${user.username} 프로필`}>
+          <button className="avatar-btn header-touch-target" onClick={onProfileClick} title={user.username} aria-label={`${user.username} 프로필`}>
             <div className="avatar">
               <span>{user.username.charAt(0).toUpperCase()}</span>
             </div>

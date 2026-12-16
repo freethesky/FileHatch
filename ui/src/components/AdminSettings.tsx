@@ -66,6 +66,8 @@ function AdminSettings() {
     // SMB Settings
     smb_enabled: 'true'
   })
+  const [initialSettings, setInitialSettings] = useState<SystemSettings | null>(null)
+  const hasUnsavedChanges = initialSettings !== null && JSON.stringify(settings) !== JSON.stringify(initialSettings)
 
   // Convert bytes to GB for display
   const bytesToGB = (bytes: string) => {
@@ -118,6 +120,7 @@ function AdminSettings() {
           }
         })
         setSettings(loadedSettings)
+        setInitialSettings(loadedSettings)
       } catch (error) {
         console.error('Failed to load settings:', error)
         showError('설정을 불러오는데 실패했습니다.')
@@ -177,12 +180,19 @@ function AdminSettings() {
       if (!response.ok) {
         throw new Error('Failed to save settings')
       }
+      setInitialSettings(settings)
       showSuccess('설정이 저장되었습니다.')
     } catch (error) {
       console.error('Failed to save settings:', error)
       showError('설정 저장에 실패했습니다.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleReset = () => {
+    if (initialSettings) {
+      setSettings(initialSettings)
     }
   }
 
@@ -229,6 +239,12 @@ function AdminSettings() {
           <h1>시스템 설정</h1>
           <p>FileHatch 시스템 설정을 관리합니다.</p>
         </div>
+        {hasUnsavedChanges && (
+          <div className="as-unsaved-badge" role="status" aria-live="polite">
+            <span className="as-unsaved-dot" aria-hidden="true" />
+            저장하지 않은 변경사항
+          </div>
+        )}
       </div>
 
       {/* Settings Content */}
@@ -428,7 +444,10 @@ function AdminSettings() {
               </svg>
             </div>
             <div className="as-section-title">
-              <h3>Rate Limiting</h3>
+              <div className="as-section-title-row">
+                <h3>Rate Limiting</h3>
+                <span className="as-restart-badge">재시작 필요</span>
+              </div>
               <p>API 요청 제한 설정입니다. 서버 재시작 시 적용됩니다.</p>
             </div>
           </div>
@@ -481,7 +500,10 @@ function AdminSettings() {
               </svg>
             </div>
             <div className="as-section-title">
-              <h3>보안 헤더</h3>
+              <div className="as-section-title-row">
+                <h3>보안 헤더</h3>
+                <span className="as-restart-badge">재시작 필요</span>
+              </div>
               <p>HTTP 보안 헤더 설정입니다. 서버 재시작 시 적용됩니다.</p>
             </div>
           </div>
@@ -626,6 +648,15 @@ function AdminSettings() {
         {/* Save Actions */}
         <div className="as-actions">
           <button
+            type="button"
+            className="as-btn-cancel"
+            onClick={handleReset}
+            disabled={!hasUnsavedChanges || saving}
+          >
+            변경 취소
+          </button>
+          <button
+            type="button"
             className="as-btn-save"
             onClick={handleSave}
             disabled={saving}

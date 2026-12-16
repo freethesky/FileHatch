@@ -113,7 +113,7 @@ export const NotificationBell: React.FC = () => {
   return (
     <div className="notification-bell" ref={dropdownRef}>
       <button
-        className="notification-bell__button"
+        className="notification-bell__button header-touch-target"
         onClick={() => setIsOpen(!isOpen)}
         aria-label="알림"
       >
