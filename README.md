@@ -414,7 +414,7 @@ CORS_ALLOWED_ORIGINS=https://your-domain.com
 ALLOWED_ORIGINS=https://your-domain.com
 ```
 
-> 📖 **상세 가이드**: [리버스 프록시 설정 가이드](./docs/REVERSE_PROXY_SETUP.md)
+> 📖 **상세 가이드**: [리버스 프록시 설정 가이드](obsidian://open?vault=%EA%B0%9C%EB%B0%9C%EC%9A%A9&file=FileHatch%2Fdocs%2FREVERSE_PROXY_SETUP.md)
 
 ### 접속 정보
 
@@ -469,7 +469,7 @@ FileHatch는 Docker Compose 프로필을 사용하여 선택적 기능을 활성
 
 브라우저에서 Office 문서 (Word, Excel, PowerPoint)를 직접 편집할 수 있습니다.
 
-> 📖 **상세 가이드**: [OnlyOffice 설정 가이드](./docs/ONLYOFFICE_SETUP.md)
+> 📖 **상세 가이드**: [OnlyOffice 설정 가이드](obsidian://open?vault=%EA%B0%9C%EB%B0%9C%EC%9A%A9&file=FileHatch%2Fdocs%2FONLYOFFICE_SETUP.md)
 
 ```bash
 # OnlyOffice 포함하여 시작
@@ -488,7 +488,7 @@ OnlyOffice 설정:
 
 OIDC 기반 Single Sign-On을 설정합니다.
 
-> 📖 **상세 가이드**: [SSO 설정 가이드](./docs/SSO_SETUP.md)
+> 📖 **상세 가이드**: [SSO 설정 가이드](obsidian://open?vault=%EA%B0%9C%EB%B0%9C%EC%9A%A9&file=FileHatch%2Fdocs%2FSSO_SETUP.md)
 
 ```bash
 # 1. SSO 프로필로 시작
