@@ -64,13 +64,6 @@ var reservedMountPaths = map[string]bool{
 	"external": true, "root": true,
 }
 
-// getStorageEncryptionKey returns the key new external-storage config is
-// written with. Reading goes through the keyring so config encrypted under an
-// older key still opens — see crypto_keyring.go.
-func getStorageEncryptionKey() []byte {
-	return GetKeyring(purposeStorage).Primary()
-}
-
 // decryptStorageConfig opens an external-storage config blob, accepting
 // ciphertext written under any key on the ring.
 func decryptStorageConfig(ciphertext string) ([]byte, error) {
