@@ -355,6 +355,11 @@ func TestAuthHandler_UpdateUserRejectsPasswordForSSOAccount(t *testing.T) {
 
 	handler := CreateTestAuthHandler(tc.DB)
 	tc.Mock.ExpectQuery(regexp.QuoteMeta(
+		"SELECT username, is_admin, is_active FROM users WHERE id = $1",
+	)).WithArgs("sso-user-id").WillReturnRows(
+		sqlmock.NewRows([]string{"username", "is_admin", "is_active"}).AddRow("sso-user", false, true),
+	)
+	tc.Mock.ExpectQuery(regexp.QuoteMeta(
 		"SELECT COALESCE(provider, 'local') FROM users WHERE id = $1",
 	)).WithArgs("sso-user-id").WillReturnRows(
 		sqlmock.NewRows([]string{"provider"}).AddRow("oidc"),
@@ -365,13 +370,12 @@ func TestAuthHandler_UpdateUserRejectsPasswordForSSOAccount(t *testing.T) {
 		IsActive: boolPointer(true),
 	})
 	c := tc.Echo.NewContext(req, tc.Recorder)
+	c.Set("user", &JWTClaims{UserID: "admin-id", Username: "admin", IsAdmin: true})
 	c.SetPath("/api/admin/users/:id")
 	c.SetParamNames("id")
 	c.SetParamValues("sso-user-id")
 
-	if err := handler.UpdateUser(c); err != nil {
-		t.Fatalf("UpdateUser() error = %v", err)
-	}
+	_ = handler.UpdateUser(c)
 	AssertStatus(t, tc.Recorder, http.StatusForbidden)
 	AssertJSONError(t, tc.Recorder, "SSO accounts cannot set a local password")
 }

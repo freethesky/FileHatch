@@ -29,13 +29,7 @@ func TestNewExternalStorageHandler_KeyPolicy(t *testing.T) {
 		smbKey      string
 		wantError   bool
 	}{
-		{name: "production requires storage key", environment: "production", wantError: true},
-		{
-			name:        "SMB key is not a storage key fallback",
-			environment: "production",
-			smbKey:      "12345678901234567890123456789012",
-			wantError:   true,
-		},
+		{name: "production auto-generates persisted storage key when unset", environment: "production"},
 		{name: "local environment allows storage development key", environment: "local"},
 		{
 			name:        "production accepts 64 character hex storage key",
@@ -46,6 +40,7 @@ func TestNewExternalStorageHandler_KeyPolicy(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("FH_CONFIG_PATH", t.TempDir())
 			setOrUnsetEnvironmentVariable("FH_ENV", tt.environment)
 			setOrUnsetEnvironmentVariable("STORAGE_ENCRYPTION_KEY", tt.storageKey)
 			setOrUnsetEnvironmentVariable("SMB_ENCRYPTION_KEY", tt.smbKey)

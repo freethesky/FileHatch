@@ -13,8 +13,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-}
-
 func TestAuthHandler_SigningKeyReturnsCopy(t *testing.T) {
 	original := []byte("test-jwt-secret-for-testing-only-32chars")
 	handler := &AuthHandler{jwtSecret: original}

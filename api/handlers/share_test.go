@@ -116,6 +116,7 @@ func downloadShareRows(path string, passwordHash []byte) *sqlmock.Rows {
 		"is_active",
 		"require_login",
 		"created_by",
+		"share_type",
 	}).AddRow(
 		path,
 		string(passwordHash),
@@ -125,6 +126,7 @@ func downloadShareRows(path string, passwordHash []byte) *sqlmock.Rows {
 		true,
 		false,
 		"owner-id",
+		"download",
 	)
 }
 
