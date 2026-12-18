@@ -2,7 +2,7 @@
   <img src="./ui/public/banner.png" alt="FileHatch Banner" width="600">
 </p>
 
-# FileHatch 0.18.0
+# FileHatch V0.18.0-FS.01
 
 **English** | [한국어](README.md)
 
@@ -332,7 +332,7 @@ docker compose -f docker-compose.yml config --quiet
 docker compose -f docker-compose.yml up -d
 ```
 
-The deployment Compose file defaults to image tag **0.18.0** for the API, UI and Samba. Set `IMAGE_TAG` to select another published version. To build the current checkout locally:
+The deployment Compose file defaults to image tag **0.18.0** for the API, UI and Samba. V0.18.0-FS.01 is a fork release based on upstream 0.18.0; fork-specific images are not published yet. Set `IMAGE_TAG` to select another published version. To build the current checkout locally:
 
 ```sh
 docker compose -f docker-compose-dev.yaml config --quiet

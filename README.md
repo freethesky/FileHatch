@@ -2,7 +2,7 @@
   <img src="./ui/public/banner.png" alt="FileHatch Banner" width="600">
 </p>
 
-# FileHatch 0.18.0
+# FileHatch V0.18.0-FS.01
 
 [English](README.en.md) | **한국어**
 
@@ -332,7 +332,7 @@ docker compose -f docker-compose.yml config --quiet
 docker compose -f docker-compose.yml up -d
 ```
 
-배포 Compose는 API·UI·Samba에 기본 이미지 태그 **0.18.0**을 사용합니다. 다른 배포 버전은 `IMAGE_TAG`로 지정하세요. 현재 체크아웃을 로컬에서 빌드하려면 다음 명령을 사용합니다.
+배포 Compose는 API·UI·Samba에 기본 이미지 태그 **0.18.0**을 사용합니다. V0.18.0-FS.01은 원본 0.18.0을 기준으로 한 fork 버전이며, fork 전용 이미지는 아직 게시하지 않았습니다. 다른 배포 버전은 `IMAGE_TAG`로 지정하세요. 현재 체크아웃을 로컬에서 빌드하려면 다음 명령을 사용합니다.
 
 ```sh
 docker compose -f docker-compose-dev.yaml config --quiet

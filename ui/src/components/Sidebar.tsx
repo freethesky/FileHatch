@@ -721,7 +721,7 @@ function Sidebar({ currentPath, onNavigate, onAdminClick, isTrashView, isAdminMo
         {/* Version & GitHub Link */}
         <div className="sidebar-version">
           <span className="version-text">
-            v{versionInfo?.version || '0.0.0'}
+            V{versionInfo?.version || '0.0.0'}
           </span>
           <a
             href="https://github.com/freethesky/FileHatch"
