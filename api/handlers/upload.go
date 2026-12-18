@@ -153,8 +153,11 @@ func (h *UploadHandler) preUploadCreateCallback(hook tusd.HookEvent) (tusd.HTTPR
 		quotaOk, remaining, err := h.checkUserQuota(username, uploadSize)
 		if err != nil {
 			LogError("Quota check error", err, "user", username)
-			// Allow upload on quota check error (fail-open for now)
-		} else if !quotaOk {
+			resp.StatusCode = 503
+			resp.Body = `{"error":"저장 용량을 확인할 수 없습니다. 잠시 후 다시 시도하세요."}`
+			return resp, changes, tusd.ErrUploadRejectedByServer
+		}
+		if !quotaOk {
 			resp.StatusCode = 413
 			resp.Body = fmt.Sprintf(`{"error":"Storage quota exceeded","remaining":%d,"required":%d}`, remaining, uploadSize)
 			return resp, changes, tusd.ErrUploadRejectedByServer
@@ -178,7 +181,13 @@ func (h *UploadHandler) preUploadCreateCallback(hook tusd.HookEvent) (tusd.HTTPR
 			return resp, changes, tusd.ErrUploadRejectedByServer
 		}
 
-		allowed, quota, used := h.checkSharedDriveQuota(destPath, uploadSize)
+		allowed, quota, used, err := h.checkSharedDriveQuota(destPath, uploadSize)
+		if err != nil {
+			LogError("Shared drive quota check error", err)
+			resp.StatusCode = 503
+			resp.Body = `{"error":"공유 드라이브 용량을 확인할 수 없습니다. 잠시 후 다시 시도하세요."}`
+			return resp, changes, tusd.ErrUploadRejectedByServer
+		}
 		if !allowed && quota > 0 { // quota > 0 means quota is set (not unlimited)
 			resp.StatusCode = 413
 			resp.Body = fmt.Sprintf(`{"error":"Shared drive quota exceeded","quota":%d,"used":%d,"required":%d}`, quota, used, uploadSize)
@@ -210,8 +219,8 @@ func (h *UploadHandler) checkUserQuota(username string, uploadSize int64) (bool,
 		FROM users WHERE username = $2
 	`, DefaultUserQuota, username).Scan(&quota, &storageUsed, &trashUsed)
 
-	if err != nil && err != sql.ErrNoRows {
-		return true, 0, err // Fail-open on error
+	if err != nil {
+		return false, 0, err
 	}
 
 	// Get quota value (0 means unlimited)
@@ -242,24 +251,24 @@ func (h *UploadHandler) checkUserQuota(username string, uploadSize int64) (bool,
 
 // checkSharedDriveQuota checks quota for shared drive
 // Uses database-stored storage_used value for instant checks (no filesystem scan)
-func (h *UploadHandler) checkSharedDriveQuota(path string, uploadSize int64) (allowed bool, quota int64, used int64) {
+func (h *UploadHandler) checkSharedDriveQuota(path string, uploadSize int64) (allowed bool, quota int64, used int64, err error) {
 	folderName := ExtractSharedDriveFolderName(path)
 	if folderName == "" {
-		return true, 0, 0 // No folder name means root shared, allow
+		return true, 0, 0, nil // No folder name means root shared, allow
 	}
 
 	// Get quota and current usage from database
 	var storageUsed sql.NullInt64
-	err := h.db.QueryRow(`
+	err = h.db.QueryRow(`
 		SELECT storage_quota, storage_used FROM shared_folders WHERE name = $1 AND is_active = TRUE
 	`, folderName).Scan(&quota, &storageUsed)
 	if err != nil {
-		return true, 0, 0 // Allow on error
+		return false, 0, 0, err
 	}
 
 	// 0 = unlimited
 	if quota == 0 {
-		return true, 0, 0
+		return true, 0, 0, nil
 	}
 
 	// Get current usage from DB (instant - no filesystem scan)
@@ -267,7 +276,7 @@ func (h *UploadHandler) checkSharedDriveQuota(path string, uploadSize int64) (al
 		used = storageUsed.Int64
 	}
 
-	return (used + uploadSize) <= quota, quota, used
+	return (used + uploadSize) <= quota, quota, used, nil
 }
 
 // validateFilename checks for dangerous filename patterns
