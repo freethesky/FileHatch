@@ -15,7 +15,7 @@ services:
   # 1. Main Backend (Go)
   api:
     container_name: fh-api
-    image: "svrforum/filehatch-api:${IMAGE_TAG:-0.18.0}"
+    image: "${IMAGE_PREFIX:-ghcr.io/freethesky/filehatch}-api:${IMAGE_TAG:-0.18.0-FS.01}"
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -83,7 +83,7 @@ services:
   # 2. Frontend (React + Express)
   ui:
     container_name: fh-ui
-    image: "svrforum/filehatch-ui:${IMAGE_TAG:-0.18.0}"
+    image: "${IMAGE_PREFIX:-ghcr.io/freethesky/filehatch}-ui:${IMAGE_TAG:-0.18.0-FS.01}"
     restart: unless-stopped
     ports:
       - "${UI_PORT:-3080}:3000"
@@ -106,7 +106,7 @@ services:
   # 3. SMB Service (Sidecar)
   samba:
     container_name: fh-samba
-    image: "svrforum/filehatch-samba:${IMAGE_TAG:-0.18.0}"
+    image: "${IMAGE_PREFIX:-ghcr.io/freethesky/filehatch}-samba:${IMAGE_TAG:-0.18.0-FS.01}"
     restart: unless-stopped
     network_mode: host
     environment:

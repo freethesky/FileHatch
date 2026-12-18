@@ -10,6 +10,8 @@
 
 > **Beta**: This project is currently in beta. Thorough testing is recommended before production use.
 
+> **Fork**: This repository is a fork of [svrforum/FileHatch](https://github.com/svrforum/FileHatch). On top of the upstream release it adds file version history, admin web/SMB session management, admin runtime settings, and optional search, monitoring and log aggregation. Versions are labeled `V<upstream version>-FS.<sequence>` (e.g. V0.18.0-FS.01) and deployment images are published to GHCR (`ghcr.io/freethesky/filehatch-*`).
+
 [![Go Version](https://img.shields.io/badge/Go-1.24-00ADD8?logo=go)](https://golang.org/)
 [![React](https://img.shields.io/badge/React-18.3-61DAFB?logo=react)](https://reactjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript)](https://www.typescriptlang.org/)
@@ -319,7 +321,7 @@ FileHatch fully supports the WebDAV protocol, allowing file access from various 
 Clone the repository for a fresh installation, or use your existing checkout.
 
 ```sh
-git clone https://github.com/svrforum/FileHatch.git
+git clone https://github.com/freethesky/FileHatch.git
 cd FileHatch
 ```
 
@@ -332,7 +334,18 @@ docker compose -f docker-compose.yml config --quiet
 docker compose -f docker-compose.yml up -d
 ```
 
-The deployment Compose file defaults to image tag **0.18.0** for the API, UI and Samba. V0.18.0-FS.01 is a fork release based on upstream 0.18.0; fork-specific images are not published yet. Set `IMAGE_TAG` to select another published version. To build the current checkout locally:
+The deployment Compose file uses the fork images `ghcr.io/freethesky/filehatch-{api,ui,samba}:0.18.0-FS.01` for the API, UI and Samba. Override the image path and tag in `.env`.
+
+| Variable | Default | Description |
+|---|---|---|
+| `IMAGE_PREFIX` | `ghcr.io/freethesky/filehatch` | Image path. Use `svrforum/filehatch` for the upstream images |
+| `IMAGE_TAG` | `0.18.0-FS.01` | Image tag. Fork release V0.18.0-FS.01 uses tag `0.18.0-FS.01` |
+
+- An existing `.env` that only sets an upstream tag such as `IMAGE_TAG=0.18.0` will not resolve under the fork path. When switching to the fork, change `IMAGE_TAG` to a fork tag; to keep the upstream images, also set `IMAGE_PREFIX=svrforum/filehatch`.
+- The upstream images do not include the features or DB migrations added in this fork. Moving data that has run on the fork images back to the upstream images has not been verified.
+- If the fork images are not published yet or are private, build the current checkout locally as shown below.
+
+To build the current checkout locally:
 
 ```sh
 docker compose -f docker-compose-dev.yaml config --quiet

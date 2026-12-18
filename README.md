@@ -10,6 +10,8 @@
 
 > **Beta**: 이 프로젝트는 현재 베타 단계입니다. 프로덕션 사용 전 충분한 테스트를 권장합니다.
 
+> **Fork**: 이 저장소는 [svrforum/FileHatch](https://github.com/svrforum/FileHatch)의 fork입니다. 원본 버전을 기준으로 파일 이전 버전, 관리자 세션·SMB 세션 관리, 관리자 런타임 설정, 선택형 검색·모니터링·로그 집계를 더했습니다. 버전은 `V<원본 버전>-FS.<순번>`(예: V0.18.0-FS.01)으로 표기하고, 배포 이미지는 GHCR(`ghcr.io/freethesky/filehatch-*`)에 게시합니다.
+
 [![Go Version](https://img.shields.io/badge/Go-1.24-00ADD8?logo=go)](https://golang.org/)
 [![React](https://img.shields.io/badge/React-18.3-61DAFB?logo=react)](https://reactjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript)](https://www.typescriptlang.org/)
@@ -319,7 +321,7 @@ FileHatch는 WebDAV 프로토콜을 완벽하게 지원하여 다양한 클라�
 새 설치 디렉터리에서 저장소를 클론합니다. 이미 체크아웃했다면 해당 디렉터리를 사용합니다.
 
 ```sh
-git clone https://github.com/svrforum/FileHatch.git
+git clone https://github.com/freethesky/FileHatch.git
 cd FileHatch
 ```
 
@@ -332,7 +334,18 @@ docker compose -f docker-compose.yml config --quiet
 docker compose -f docker-compose.yml up -d
 ```
 
-배포 Compose는 API·UI·Samba에 기본 이미지 태그 **0.18.0**을 사용합니다. V0.18.0-FS.01은 원본 0.18.0을 기준으로 한 fork 버전이며, fork 전용 이미지는 아직 게시하지 않았습니다. 다른 배포 버전은 `IMAGE_TAG`로 지정하세요. 현재 체크아웃을 로컬에서 빌드하려면 다음 명령을 사용합니다.
+배포 Compose는 API·UI·Samba에 fork 이미지 `ghcr.io/freethesky/filehatch-{api,ui,samba}:0.18.0-FS.01`을 사용합니다. 이미지 경로와 태그는 `.env`에서 바꿀 수 있습니다.
+
+| 변수 | 기본값 | 설명 |
+|---|---|---|
+| `IMAGE_PREFIX` | `ghcr.io/freethesky/filehatch` | 이미지 경로. 원본 이미지를 쓰려면 `svrforum/filehatch` |
+| `IMAGE_TAG` | `0.18.0-FS.01` | 이미지 태그. fork 릴리스 V0.18.0-FS.01은 태그 `0.18.0-FS.01` |
+
+- 기존 `.env`에 `IMAGE_TAG=0.18.0`처럼 원본 태그만 있으면 fork 경로에서 이미지를 찾지 못합니다. fork로 전환할 때는 `IMAGE_TAG`를 fork 태그로 바꾸고, 원본을 계속 쓰려면 `IMAGE_PREFIX=svrforum/filehatch`를 함께 지정하세요.
+- 원본 이미지에는 fork에서 추가한 기능과 DB 마이그레이션이 없습니다. 한 번 fork 이미지로 실행한 데이터를 원본 이미지로 되돌리는 것은 검증하지 않았습니다.
+- fork 이미지가 아직 게시되지 않았거나 비공개라 받을 수 없다면 아래처럼 현재 체크아웃을 로컬에서 빌드하세요.
+
+현재 체크아웃을 로컬에서 빌드하려면 다음 명령을 사용합니다.
 
 ```sh
 docker compose -f docker-compose-dev.yaml config --quiet
