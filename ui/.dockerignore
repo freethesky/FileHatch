@@ -1,0 +1,7 @@
+node_modules/
+dist/
+
+# Local caches and logs are not required by the image build.
+.vite/
+coverage/
+*.log
