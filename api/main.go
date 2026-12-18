@@ -412,6 +412,9 @@ func main() {
 	adminApi.PUT("/smb/config", smbHandler.UpdateSMBConfig)
 	adminApi.GET("/smb/audit", smbAuditHandler.GetSMBAuditLogs)
 	adminApi.POST("/smb/audit/sync", smbAuditHandler.SyncSMBAuditLogs)
+	adminApi.GET("/admin/smb/sessions", smbHandler.GetSMBSessions)
+	adminApi.POST("/admin/smb/sessions/disconnect", smbHandler.DisconnectSMBSession)
+
 	// Admin Session Management API
 	sessionHandler := handlers.NewSessionHandler(db, dataRoot)
 	adminApi.GET("/admin/sessions", sessionHandler.ListSessions)

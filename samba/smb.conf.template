@@ -57,7 +57,7 @@
    # Audit logging for file operations (Samba 4.22+ operation names)
    full_audit:prefix = SMB_AUDIT|%u|%I|%m|%S
    full_audit:success = openat mkdirat unlinkat renameat
-   full_audit:failure = none
+   full_audit:failure = openat mkdirat unlinkat renameat
    full_audit:facility = local7
    full_audit:priority = notice
 
@@ -84,6 +84,6 @@
    # Audit logging for file operations (Samba 4.22+ operation names)
    full_audit:prefix = SMB_AUDIT|%u|%I|%m|%S
    full_audit:success = openat mkdirat unlinkat renameat
-   full_audit:failure = none
+   full_audit:failure = openat mkdirat unlinkat renameat
    full_audit:facility = local7
    full_audit:priority = notice

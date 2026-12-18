@@ -20,13 +20,24 @@ type SystemInfo struct {
 	Arch        string          `json:"arch"`
 	CPUs        int             `json:"cpus"`
 	GoVersion   string          `json:"goVersion"`
+	CPU         CPUInfo         `json:"cpu"`
 	Memory      MemoryInfo      `json:"memory"`
 	Disk        DiskInfo        `json:"disk"`
+	Network     NetworkInfo     `json:"network"`
 	Uptime      string          `json:"uptime"`
 	ServerTime  string          `json:"serverTime"`
 	DataPath    string          `json:"dataPath"`
 	ProjectInfo ProjectInfo     `json:"projectInfo"`
 	FolderTree  []FolderStat    `json:"folderTree"`
+}
+
+// CPUInfo represents CPU usage and load statistics
+type CPUInfo struct {
+	Cores   int     `json:"cores"`
+	UsedPct float64 `json:"usedPct"`
+	Load1   string  `json:"load1"`
+	Load5   string  `json:"load5"`
+	Load15  string  `json:"load15"`
 }
 
 // MemoryInfo represents memory statistics
@@ -52,6 +63,18 @@ type DiskInfo struct {
 		Total string `json:"total"`
 		Used  string `json:"used"`
 		Free  string `json:"free"`
+	} `json:"formatted"`
+}
+
+// NetworkInfo represents network traffic statistics
+type NetworkInfo struct {
+	RxBytes    uint64 `json:"rxBytes"`
+	TxBytes    uint64 `json:"txBytes"`
+	Interfaces int    `json:"interfaces"`
+	Formatted  struct {
+		Rx    string `json:"rx"`
+		Tx    string `json:"tx"`
+		Total string `json:"total"`
 	} `json:"formatted"`
 }
 
@@ -94,8 +117,14 @@ func (h *Handler) GetSystemInfo(c echo.Context) error {
 	// Get disk info for data path
 	diskInfo := getDiskInfo(h.dataRoot)
 
+	// Get CPU info from system
+	cpuInfo := getCPUInfo()
+
 	// Get memory info from system
 	memInfo := getMemoryInfo()
+
+	// Get network info from system
+	netInfo := getNetworkInfo()
 
 	// Calculate uptime (process start time)
 	uptime := time.Since(startTime)
@@ -114,8 +143,10 @@ func (h *Handler) GetSystemInfo(c echo.Context) error {
 		Arch:        runtime.GOARCH,
 		CPUs:        runtime.NumCPU(),
 		GoVersion:   runtime.Version(),
+		CPU:         cpuInfo,
 		Memory:      memInfo,
 		Disk:        diskInfo,
+		Network:     netInfo,
 		Uptime:      formatDuration(uptime),
 		ServerTime:  time.Now().Format("2006-01-02 15:04:05 MST"),
 		DataPath:    h.dataRoot,
@@ -359,4 +390,108 @@ func formatDuration(d time.Duration) string {
 		return strconv.Itoa(minutes) + "m " + strconv.Itoa(seconds) + "s"
 	}
 	return strconv.Itoa(seconds) + "s"
+}
+
+// getNetworkInfo reads cumulative RX/TX traffic across non-loopback interfaces from /proc/net/dev.
+func getNetworkInfo() NetworkInfo {
+	var info NetworkInfo
+	data, err := os.ReadFile("/proc/net/dev")
+	if err == nil {
+		lines := strings.Split(string(data), "\n")
+		for idx, line := range lines {
+			if idx < 2 {
+				continue
+			}
+			parts := strings.SplitN(line, ":", 2)
+			if len(parts) != 2 {
+				continue
+			}
+			iface := strings.TrimSpace(parts[0])
+			if iface == "" || iface == "lo" {
+				continue
+			}
+			fields := strings.Fields(parts[1])
+			if len(fields) < 9 {
+				continue
+			}
+			rx, err1 := strconv.ParseUint(fields[0], 10, 64)
+			tx, err2 := strconv.ParseUint(fields[8], 10, 64)
+			if err1 == nil && err2 == nil {
+				info.RxBytes += rx
+				info.TxBytes += tx
+				info.Interfaces++
+			}
+		}
+	}
+	info.Formatted.Rx = formatBytes(int64(info.RxBytes))
+	info.Formatted.Tx = formatBytes(int64(info.TxBytes))
+	info.Formatted.Total = formatBytes(int64(info.RxBytes + info.TxBytes))
+	return info
+}
+
+// readCPUStat reads total and idle CPU jiffies from /proc/stat.
+func readCPUStat() (total uint64, idle uint64, ok bool) {
+	data, err := os.ReadFile("/proc/stat")
+	if err != nil {
+		return 0, 0, false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if !strings.HasPrefix(line, "cpu ") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 5 {
+			return 0, 0, false
+		}
+		var sum uint64
+		for i := 1; i < len(fields); i++ {
+			v, err := strconv.ParseUint(fields[i], 10, 64)
+			if err != nil {
+				continue
+			}
+			sum += v
+			if i == 4 || i == 5 { // idle + iowait
+				idle += v
+			}
+		}
+		return sum, idle, true
+	}
+	return 0, 0, false
+}
+
+// getCPUInfo samples CPU utilization over 100ms and reads load averages from /proc/loadavg.
+func getCPUInfo() CPUInfo {
+	info := CPUInfo{
+		Cores:  runtime.NumCPU(),
+		Load1:  "-",
+		Load5:  "-",
+		Load15: "-",
+	}
+
+	if t1, i1, ok := readCPUStat(); ok {
+		time.Sleep(100 * time.Millisecond)
+		if t2, i2, ok2 := readCPUStat(); ok2 && t2 > t1 {
+			deltaTotal := float64(t2 - t1)
+			deltaIdle := float64(i2 - i1)
+			pct := ((deltaTotal - deltaIdle) / deltaTotal) * 100.0
+			if pct < 0 {
+				pct = 0
+			}
+			if pct > 100 {
+				pct = 100
+			}
+			info.UsedPct = pct
+		}
+	}
+
+	if data, err := os.ReadFile("/proc/loadavg"); err == nil {
+		fields := strings.Fields(string(data))
+		if len(fields) >= 3 {
+			info.Load1 = fields[0]
+			info.Load5 = fields[1]
+			info.Load15 = fields[2]
+		}
+	}
+
+	return info
 }

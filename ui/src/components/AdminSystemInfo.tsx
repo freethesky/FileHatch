@@ -1,8 +1,17 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useAuthStore } from '../stores/authStore'
+import './AdminSettings.css'
 import './AdminSystemInfo.css'
 
 const API_BASE = '/api'
+
+interface CPUInfo {
+  cores: number
+  usedPct: number
+  load1: string
+  load5: string
+  load15: string
+}
 
 interface MemoryInfo {
   total: number
@@ -25,6 +34,17 @@ interface DiskInfo {
     total: string
     used: string
     free: string
+  }
+}
+
+interface NetworkInfo {
+  rxBytes: number
+  txBytes: number
+  interfaces: number
+  formatted: {
+    rx: string
+    tx: string
+    total: string
   }
 }
 
@@ -54,13 +74,376 @@ interface SystemInfo {
   arch: string
   cpus: number
   goVersion: string
+  cpu?: CPUInfo
   memory: MemoryInfo
   disk: DiskInfo
+  network?: NetworkInfo
   uptime: string
   serverTime: string
   dataPath: string
   projectInfo: ProjectInfo
   folderTree: FolderStat[]
+}
+
+type PollInterval = 'realtime' | '1m' | '5m' | '10m'
+
+interface ResourceSample {
+  ts: number
+  cpuPct: number
+  memPct: number
+  diskPct: number
+  rxBytes: number
+  txBytes: number
+  rxRateBps: number
+  txRateBps: number
+}
+
+const POLL_INTERVAL_MS: Record<PollInterval, number> = {
+  realtime: 3000,
+  '1m': 60000,
+  '5m': 300000,
+  '10m': 600000,
+}
+
+const POLL_INTERVAL_OPTIONS: { value: PollInterval; label: string }[] = [
+  { value: 'realtime', label: '실시간' },
+  { value: '1m', label: '1분' },
+  { value: '5m', label: '5분' },
+  { value: '10m', label: '10분' },
+]
+
+const MAX_HISTORY_SAMPLES = 30
+
+function formatRate(bps: number): string {
+  if (!Number.isFinite(bps) || bps <= 0) return '0 B/s'
+  if (bps < 1024) return `${Math.round(bps)} B/s`
+  if (bps < 1024 * 1024) return `${(bps / 1024).toFixed(1)} KB/s`
+  if (bps < 1024 * 1024 * 1024) return `${(bps / (1024 * 1024)).toFixed(1)} MB/s`
+  return `${(bps / (1024 * 1024 * 1024)).toFixed(2)} GB/s`
+}
+
+function formatTimeHHMMSS(ts: number): string {
+  const d = new Date(ts)
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  const ss = String(d.getSeconds()).padStart(2, '0')
+  return `${hh}:${mm}:${ss}`
+}
+
+interface SeriesStats {
+  current: number
+  avg: number
+  max: number
+}
+
+function calcSeriesStats(values: number[]): SeriesStats {
+  if (values.length === 0) return { current: 0, avg: 0, max: 0 }
+  let sum = 0
+  let max = values[0]
+  for (const v of values) {
+    sum += v
+    if (v > max) max = v
+  }
+  return {
+    current: values[values.length - 1],
+    avg: sum / values.length,
+    max,
+  }
+}
+
+function buildMrtgPaths(
+  values: number[],
+  maxVal: number,
+  plotX: number,
+  plotY: number,
+  plotW: number,
+  plotH: number
+): { linePath: string; areaPath: string } {
+  const safeMax = maxVal > 0 ? maxVal : 1
+  const bottomY = plotY + plotH
+  const coords = values.map((v, idx) => {
+    const x = plotX + (idx / (values.length - 1)) * plotW
+    const clamped = Math.min(Math.max(v, 0), safeMax)
+    const y = bottomY - (clamped / safeMax) * plotH
+    return { x: x.toFixed(1), y: y.toFixed(1) }
+  })
+  const linePath = coords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x},${c.y}`).join(' ')
+  const areaPath = `M${coords[0].x},${bottomY.toFixed(1)} ${coords.map(c => `L${c.x},${c.y}`).join(' ')} L${coords[coords.length - 1].x},${bottomY.toFixed(1)} Z`
+  return { linePath, areaPath }
+}
+
+function MrtgGraphsSection({ history }: { history: ResourceSample[] }) {
+  const hasEnoughSamples = history.length >= 2
+
+  // SVG coordinate system
+  const svgW = 520
+  const svgH = 180
+  const padLeft = 58
+  const padRight = 14
+  const padTop = 14
+  const padBottom = 26
+  const plotW = svgW - padLeft - padRight
+  const plotH = svgH - padTop - padBottom
+
+  const gridRatios = [0, 0.25, 0.5, 0.75, 1]
+
+  const startTs = hasEnoughSamples ? formatTimeHHMMSS(history[0].ts) : ''
+  const midTs = hasEnoughSamples ? formatTimeHHMMSS(history[Math.floor((history.length - 1) / 2)].ts) : ''
+  const endTs = hasEnoughSamples ? formatTimeHHMMSS(history[history.length - 1].ts) : ''
+
+  // Chart 1: System resources (0% - 100%)
+  const cpuValues = history.map(s => s.cpuPct)
+  const memValues = history.map(s => s.memPct)
+  const diskValues = history.map(s => s.diskPct)
+  const cpuStats = calcSeriesStats(cpuValues)
+  const memStats = calcSeriesStats(memValues)
+
+  const cpuPaths = hasEnoughSamples ? buildMrtgPaths(cpuValues, 100, padLeft, padTop, plotW, plotH) : null
+  const memPaths = hasEnoughSamples ? buildMrtgPaths(memValues, 100, padLeft, padTop, plotW, plotH) : null
+  const diskPaths = hasEnoughSamples ? buildMrtgPaths(diskValues, 100, padLeft, padTop, plotW, plotH) : null
+
+  // Chart 2: Network traffic (RX / TX in B/s)
+  const rxValues = history.map(s => s.rxRateBps)
+  const txValues = history.map(s => s.txRateBps)
+  const rxStats = calcSeriesStats(rxValues)
+  const txStats = calcSeriesStats(txValues)
+  const maxNetRate = Math.max(rxStats.max, txStats.max, 1024)
+
+  const rxPaths = hasEnoughSamples ? buildMrtgPaths(rxValues, maxNetRate, padLeft, padTop, plotW, plotH) : null
+  const txPaths = hasEnoughSamples ? buildMrtgPaths(txValues, maxNetRate, padLeft, padTop, plotW, plotH) : null
+
+  return (
+    <div className="si-mrtg-grid">
+      {/* Chart 1: System Resource Trend */}
+      <div className="si-mrtg-card">
+        <div className="si-mrtg-header">
+          <div className="si-mrtg-title-group">
+            <h3 className="si-mrtg-title">시스템 리소스 추이</h3>
+            <span className="si-mrtg-subtitle">CPU / 메모리 / 디스크 (%)</span>
+          </div>
+          <span className="si-mrtg-samples">{history.length}/{MAX_HISTORY_SAMPLES} 샘플</span>
+        </div>
+
+        {hasEnoughSamples && cpuPaths && memPaths && diskPaths ? (
+          <div className="si-mrtg-chart-wrap">
+            <svg
+              className="si-mrtg-svg"
+              viewBox={`0 0 ${svgW} ${svgH}`}
+              role="img"
+              aria-label="시스템 리소스 추이 그래프"
+            >
+              {/* Horizontal gridlines & Y-axis labels */}
+              {gridRatios.map(r => {
+                const y = padTop + plotH - r * plotH
+                const pctLabel = `${Math.round(r * 100)}%`
+                return (
+                  <g key={r}>
+                    <line
+                      className="si-mrtg-gridline"
+                      x1={padLeft}
+                      y1={y}
+                      x2={padLeft + plotW}
+                      y2={y}
+                    />
+                    <text
+                      className="si-mrtg-axis-label"
+                      x={padLeft - 8}
+                      y={y + 3.5}
+                      textAnchor="end"
+                    >
+                      {pctLabel}
+                    </text>
+                  </g>
+                )
+              })}
+
+              {/* Series: CPU filled area + line, Memory crisp line, Disk subtle dashed line */}
+              <path className="si-mrtg-area-success" d={cpuPaths.areaPath} />
+              <path className="si-mrtg-line-success" d={cpuPaths.linePath} />
+              <path className="si-mrtg-line-warning" d={diskPaths.linePath} />
+              <path className="si-mrtg-line-primary" d={memPaths.linePath} />
+
+              {/* X-axis timestamps */}
+              <text className="si-mrtg-axis-label" x={padLeft} y={svgH - 6} textAnchor="start">
+                {startTs}
+              </text>
+              <text className="si-mrtg-axis-label" x={padLeft + plotW / 2} y={svgH - 6} textAnchor="middle">
+                {midTs}
+              </text>
+              <text className="si-mrtg-axis-label" x={padLeft + plotW} y={svgH - 6} textAnchor="end">
+                {endTs}
+              </text>
+            </svg>
+          </div>
+        ) : (
+          <div className="si-mrtg-empty">
+            <span className="si-live-dot" aria-hidden="true" />
+            <span>실시간 데이터 수집 중...</span>
+          </div>
+        )}
+
+        <div className="si-mrtg-legend">
+          <span className="si-mrtg-legend-item">
+            <span className="si-mrtg-swatch area-success" aria-hidden="true" />
+            <span>CPU</span>
+          </span>
+          <span className="si-mrtg-legend-item">
+            <span className="si-mrtg-swatch line-primary" aria-hidden="true" />
+            <span>메모리</span>
+          </span>
+          <span className="si-mrtg-legend-item">
+            <span className="si-mrtg-swatch dashed-warning" aria-hidden="true" />
+            <span>디스크</span>
+          </span>
+        </div>
+
+        <div className="si-mrtg-stats">
+          <div className="si-mrtg-stat-row">
+            <span className="si-mrtg-stat-name success">CPU</span>
+            <span className="si-mrtg-stat-cell">
+              <span className="si-mrtg-stat-label">현재</span>
+              <span className="si-mrtg-stat-value">{cpuStats.current.toFixed(1)}%</span>
+            </span>
+            <span className="si-mrtg-stat-cell">
+              <span className="si-mrtg-stat-label">평균</span>
+              <span className="si-mrtg-stat-value">{cpuStats.avg.toFixed(1)}%</span>
+            </span>
+            <span className="si-mrtg-stat-cell">
+              <span className="si-mrtg-stat-label">최대</span>
+              <span className="si-mrtg-stat-value">{cpuStats.max.toFixed(1)}%</span>
+            </span>
+          </div>
+          <div className="si-mrtg-stat-row">
+            <span className="si-mrtg-stat-name primary">메모리</span>
+            <span className="si-mrtg-stat-cell">
+              <span className="si-mrtg-stat-label">현재</span>
+              <span className="si-mrtg-stat-value">{memStats.current.toFixed(1)}%</span>
+            </span>
+            <span className="si-mrtg-stat-cell">
+              <span className="si-mrtg-stat-label">평균</span>
+              <span className="si-mrtg-stat-value">{memStats.avg.toFixed(1)}%</span>
+            </span>
+            <span className="si-mrtg-stat-cell">
+              <span className="si-mrtg-stat-label">최대</span>
+              <span className="si-mrtg-stat-value">{memStats.max.toFixed(1)}%</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Chart 2: Network Traffic (MRTG RX / TX) */}
+      <div className="si-mrtg-card">
+        <div className="si-mrtg-header">
+          <div className="si-mrtg-title-group">
+            <h3 className="si-mrtg-title">네트워크 트래픽</h3>
+            <span className="si-mrtg-subtitle">MRTG RX / TX</span>
+          </div>
+          <span className="si-mrtg-samples">{history.length}/{MAX_HISTORY_SAMPLES} 샘플</span>
+        </div>
+
+        {hasEnoughSamples && rxPaths && txPaths ? (
+          <div className="si-mrtg-chart-wrap">
+            <svg
+              className="si-mrtg-svg"
+              viewBox={`0 0 ${svgW} ${svgH}`}
+              role="img"
+              aria-label="네트워크 트래픽 MRTG 그래프"
+            >
+              {/* Horizontal gridlines & dynamic Y-axis labels */}
+              {gridRatios.map(r => {
+                const y = padTop + plotH - r * plotH
+                const rateLabel = r === 0 ? '0 B/s' : formatRate(maxNetRate * r)
+                return (
+                  <g key={r}>
+                    <line
+                      className="si-mrtg-gridline"
+                      x1={padLeft}
+                      y1={y}
+                      x2={padLeft + plotW}
+                      y2={y}
+                    />
+                    <text
+                      className="si-mrtg-axis-label"
+                      x={padLeft - 8}
+                      y={y + 3.5}
+                      textAnchor="end"
+                    >
+                      {rateLabel}
+                    </text>
+                  </g>
+                )
+              })}
+
+              {/* Classic MRTG: Green filled area for RX (In), Blue crisp line for TX (Out) */}
+              <path className="si-mrtg-area-success" d={rxPaths.areaPath} />
+              <path className="si-mrtg-line-success" d={rxPaths.linePath} />
+              <path className="si-mrtg-line-primary" d={txPaths.linePath} />
+
+              {/* X-axis timestamps */}
+              <text className="si-mrtg-axis-label" x={padLeft} y={svgH - 6} textAnchor="start">
+                {startTs}
+              </text>
+              <text className="si-mrtg-axis-label" x={padLeft + plotW / 2} y={svgH - 6} textAnchor="middle">
+                {midTs}
+              </text>
+              <text className="si-mrtg-axis-label" x={padLeft + plotW} y={svgH - 6} textAnchor="end">
+                {endTs}
+              </text>
+            </svg>
+          </div>
+        ) : (
+          <div className="si-mrtg-empty">
+            <span className="si-live-dot" aria-hidden="true" />
+            <span>실시간 데이터 수집 중...</span>
+          </div>
+        )}
+
+        <div className="si-mrtg-legend">
+          <span className="si-mrtg-legend-item">
+            <span className="si-mrtg-swatch area-success" aria-hidden="true" />
+            <span>수신 (RX / In)</span>
+          </span>
+          <span className="si-mrtg-legend-item">
+            <span className="si-mrtg-swatch line-primary" aria-hidden="true" />
+            <span>송신 (TX / Out)</span>
+          </span>
+        </div>
+
+        <div className="si-mrtg-stats">
+          <div className="si-mrtg-stat-row">
+            <span className="si-mrtg-stat-name success">수신 (RX)</span>
+            <span className="si-mrtg-stat-cell">
+              <span className="si-mrtg-stat-label">현재</span>
+              <span className="si-mrtg-stat-value">{formatRate(rxStats.current)}</span>
+            </span>
+            <span className="si-mrtg-stat-cell">
+              <span className="si-mrtg-stat-label">평균</span>
+              <span className="si-mrtg-stat-value">{formatRate(rxStats.avg)}</span>
+            </span>
+            <span className="si-mrtg-stat-cell">
+              <span className="si-mrtg-stat-label">최대</span>
+              <span className="si-mrtg-stat-value">{formatRate(rxStats.max)}</span>
+            </span>
+          </div>
+          <div className="si-mrtg-stat-row">
+            <span className="si-mrtg-stat-name primary">송신 (TX)</span>
+            <span className="si-mrtg-stat-cell">
+              <span className="si-mrtg-stat-label">현재</span>
+              <span className="si-mrtg-stat-value">{formatRate(txStats.current)}</span>
+            </span>
+            <span className="si-mrtg-stat-cell">
+              <span className="si-mrtg-stat-label">평균</span>
+              <span className="si-mrtg-stat-value">{formatRate(txStats.avg)}</span>
+            </span>
+            <span className="si-mrtg-stat-cell">
+              <span className="si-mrtg-stat-label">최대</span>
+              <span className="si-mrtg-stat-value">{formatRate(txStats.max)}</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 function AdminSystemInfo() {
@@ -70,6 +453,10 @@ function AdminSystemInfo() {
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null)
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(new Set())
   const [loadingPaths, setLoadingPaths] = useState<Set<string>>(new Set())
+  const [activeTab, setActiveTab] = useState<'overview' | 'resources' | 'stats' | 'storage'>('overview')
+  const [pollInterval, setPollInterval] = useState<PollInterval>('realtime')
+  const [lastUpdatedTs, setLastUpdatedTs] = useState<number | null>(null)
+  const [resourceHistory, setResourceHistory] = useState<ResourceSample[]>([])
 
   const loadSystemInfo = useCallback(async () => {
     if (!token) return
@@ -84,7 +471,30 @@ function AdminSystemInfo() {
       }
 
       const result = await response.json()
-      setSystemInfo(result.data)
+      const data: SystemInfo = result.data
+      const now = Date.now()
+      setSystemInfo(data)
+      setLastUpdatedTs(now)
+      setResourceHistory(prev => {
+        const last = prev.length > 0 ? prev[prev.length - 1] : null
+        const rxBytes = data.network?.rxBytes ?? 0
+        const txBytes = data.network?.txBytes ?? 0
+        const elapsedSec = last ? Math.max((now - last.ts) / 1000, 0.1) : 0
+        const rxRateBps = last && elapsedSec > 0 ? Math.max(0, (rxBytes - last.rxBytes) / elapsedSec) : 0
+        const txRateBps = last && elapsedSec > 0 ? Math.max(0, (txBytes - last.txBytes) / elapsedSec) : 0
+        const sample: ResourceSample = {
+          ts: now,
+          cpuPct: data.cpu?.usedPct ?? 0,
+          memPct: data.memory.usedPct,
+          diskPct: data.disk.usedPct,
+          rxBytes,
+          txBytes,
+          rxRateBps,
+          txRateBps,
+        }
+        const next = [...prev, sample]
+        return next.length > MAX_HISTORY_SAMPLES ? next.slice(next.length - MAX_HISTORY_SAMPLES) : next
+      })
       setError(null)
     } catch (err) {
       setError('시스템 정보를 불러오는데 실패했습니다.')
@@ -96,10 +506,10 @@ function AdminSystemInfo() {
 
   useEffect(() => {
     loadSystemInfo()
-    // Refresh every 30 seconds
-    const interval = setInterval(loadSystemInfo, 30000)
+    const intervalMs = activeTab === 'resources' ? POLL_INTERVAL_MS[pollInterval] : 30000
+    const interval = setInterval(loadSystemInfo, intervalMs)
     return () => clearInterval(interval)
-  }, [loadSystemInfo])
+  }, [loadSystemInfo, activeTab, pollInterval])
 
   // ESC key to close expanded folders
   useEffect(() => {
@@ -288,7 +698,56 @@ function AdminSystemInfo() {
       </div>
 
       <div className="si-content">
+        <div className="as-tabs" role="tablist" aria-label="서버 정보 분류">
+          <button
+            id="si-tab-overview"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'overview'}
+            aria-controls="si-panel-overview"
+            className={`as-tab ${activeTab === 'overview' ? 'active' : ''}`}
+            onClick={() => setActiveTab('overview')}
+          >
+            서버 개요
+          </button>
+          <button
+            id="si-tab-resources"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'resources'}
+            aria-controls="si-panel-resources"
+            className={`as-tab ${activeTab === 'resources' ? 'active' : ''}`}
+            onClick={() => setActiveTab('resources')}
+          >
+            리소스 사용량
+          </button>
+          <button
+            id="si-tab-stats"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'stats'}
+            aria-controls="si-panel-stats"
+            className={`as-tab ${activeTab === 'stats' ? 'active' : ''}`}
+            onClick={() => setActiveTab('stats')}
+          >
+            프로젝트 통계
+          </button>
+          <button
+            id="si-tab-storage"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'storage'}
+            aria-controls="si-panel-storage"
+            className={`as-tab ${activeTab === 'storage' ? 'active' : ''}`}
+            onClick={() => setActiveTab('storage')}
+          >
+            폴더별 용량
+          </button>
+        </div>
+
         {/* Server Overview */}
+        {activeTab === 'overview' && (
+        <div className="as-tab-panel" role="tabpanel" id="si-panel-overview" aria-labelledby="si-tab-overview">
         <div className="si-section">
           <div className="si-section-header">
             <div className="si-section-icon server">
@@ -334,7 +793,12 @@ function AdminSystemInfo() {
           </div>
         </div>
 
+        </div>
+        )}
+
         {/* Resource Usage */}
+        {activeTab === 'resources' && (
+        <div className="as-tab-panel" role="tabpanel" id="si-panel-resources" aria-labelledby="si-tab-resources">
         <div className="si-section">
           <div className="si-section-header">
             <div className="si-section-icon resource">
@@ -344,11 +808,69 @@ function AdminSystemInfo() {
             </div>
             <div className="si-section-text">
               <h2>리소스 사용량</h2>
-              <p>메모리 및 디스크 사용 현황</p>
+              <p>CPU, 메모리, 디스크 및 네트워크 사용 현황</p>
+            </div>
+            <div className="si-interval-controls">
+              {lastUpdatedTs !== null && (
+                <span className="si-last-updated" title="마지막 갱신 시각">
+                  {formatTimeHHMMSS(lastUpdatedTs)}
+                </span>
+              )}
+              <div className="si-interval-pills" role="group" aria-label="갱신 주기">
+                {POLL_INTERVAL_OPTIONS.map(opt => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className={`si-interval-pill ${pollInterval === opt.value ? 'active' : ''}`}
+                    aria-pressed={pollInterval === opt.value}
+                    onClick={() => setPollInterval(opt.value)}
+                  >
+                    {opt.value === 'realtime' && <span className="si-live-dot" aria-hidden="true" />}
+                    <span>{opt.label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
           <div className="si-section-content">
             <div className="si-resource-cards">
+              {/* CPU */}
+              {systemInfo.cpu && (
+                <div className="si-resource-card">
+                  <div className="si-resource-header">
+                    <div className="si-resource-icon cpu">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                        <rect x="4" y="4" width="16" height="16" rx="2" stroke="currentColor" strokeWidth="2"/>
+                        <rect x="9" y="9" width="6" height="6" stroke="currentColor" strokeWidth="2"/>
+                        <path d="M9 1V4M15 1V4M9 20V23M15 20V23M20 9H23M20 14H23M1 9H4M1 14H4" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                      </svg>
+                    </div>
+                    <span className="si-resource-title">CPU ({systemInfo.cpu.cores} 코어)</span>
+                  </div>
+                  <div className="si-resource-bar">
+                    <div
+                      className="si-resource-bar-fill cpu"
+                      style={{ width: `${Math.min(systemInfo.cpu.usedPct, 100)}%` }}
+                    />
+                  </div>
+                  <div className="si-resource-stats">
+                    <div className="si-resource-stat">
+                      <span className="stat-label">1분 로드</span>
+                      <span className="stat-value">{systemInfo.cpu.load1}</span>
+                    </div>
+                    <div className="si-resource-stat">
+                      <span className="stat-label">5분 로드</span>
+                      <span className="stat-value">{systemInfo.cpu.load5}</span>
+                    </div>
+                    <div className="si-resource-stat">
+                      <span className="stat-label">15분 로드</span>
+                      <span className="stat-value">{systemInfo.cpu.load15}</span>
+                    </div>
+                  </div>
+                  <div className="si-resource-pct">{systemInfo.cpu.usedPct.toFixed(1)}% 사용</div>
+                </div>
+              )}
+
               {/* Memory */}
               <div className="si-resource-card">
                 <div className="si-resource-header">
@@ -417,11 +939,82 @@ function AdminSystemInfo() {
                 </div>
                 <div className="si-resource-pct">{systemInfo.disk.usedPct.toFixed(1)}% 사용</div>
               </div>
+
+              {/* Network */}
+              {systemInfo.network && (() => {
+                const latestSample = resourceHistory.length > 0 ? resourceHistory[resourceHistory.length - 1] : null
+                return (
+                <div className="si-resource-card">
+                  <div className="si-resource-header">
+                    <div className="si-resource-icon network">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                        <path d="M12 20V10M12 10L8 14M12 10L16 14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                        <path d="M5 10C3.89543 10 3 9.10457 3 8V6C3 4.89543 3.89543 4 5 4H19C20.1046 4 21 4.89543 21 6V8C21 9.10457 20.1046 10 19 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
+                    </div>
+                    <span className="si-resource-title">네트워크</span>
+                  </div>
+                  <div className="si-resource-bar">
+                    <div
+                      className="si-resource-bar-fill network"
+                      style={{
+                        width: `${systemInfo.network.rxBytes + systemInfo.network.txBytes > 0
+                          ? Math.min(Math.round((systemInfo.network.rxBytes / (systemInfo.network.rxBytes + systemInfo.network.txBytes)) * 100), 100)
+                          : 0}%`,
+                      }}
+                    />
+                  </div>
+                  <div className="si-resource-stats">
+                    <div className="si-resource-stat">
+                      <span className="stat-label">수신 (RX)</span>
+                      <span className="stat-value">{systemInfo.network.formatted.rx}</span>
+                    </div>
+                    <div className="si-resource-stat">
+                      <span className="stat-label">송신 (TX)</span>
+                      <span className="stat-value">{systemInfo.network.formatted.tx}</span>
+                    </div>
+                    <div className="si-resource-stat">
+                      <span className="stat-label">합계</span>
+                      <span className="stat-value">{systemInfo.network.formatted.total}</span>
+                    </div>
+                  </div>
+                  <div className="si-resource-pct">
+                    {latestSample && resourceHistory.length >= 2
+                      ? `RX ${formatRate(latestSample.rxRateBps)} · TX ${formatRate(latestSample.txRateBps)} · 인터페이스 ${systemInfo.network.interfaces}개`
+                      : `활성 인터페이스 ${systemInfo.network.interfaces}개`}
+                  </div>
+                </div>
+                )
+              })()}
             </div>
           </div>
         </div>
 
+        {/* MRTG Graphs Section (separate card below the 4 resource cards) */}
+        <div className="si-section">
+          <div className="si-section-header">
+            <div className="si-section-icon resource">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                <path d="M3 3V21H21" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                <path d="M7 15L11 10L15 13L20 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </div>
+            <div className="si-section-text">
+              <h2>실시간 추이 그래프 (MRTG)</h2>
+              <p>시스템 리소스 추이 및 네트워크 트래픽 현황</p>
+            </div>
+          </div>
+          <div className="si-section-content">
+            <MrtgGraphsSection history={resourceHistory} />
+          </div>
+        </div>
+
+        </div>
+        )}
+
         {/* Project Statistics */}
+        {activeTab === 'stats' && (
+        <div className="as-tab-panel" role="tabpanel" id="si-panel-stats" aria-labelledby="si-tab-stats">
         <div className="si-section">
           <div className="si-section-header">
             <div className="si-section-icon project">
@@ -493,7 +1086,12 @@ function AdminSystemInfo() {
           </div>
         </div>
 
+        </div>
+        )}
+
         {/* Folder Tree */}
+        {activeTab === 'storage' && (
+        <div className="as-tab-panel" role="tabpanel" id="si-panel-storage" aria-labelledby="si-tab-storage">
         <div className="si-section">
           <div className="si-section-header">
             <div className="si-section-icon tree">
@@ -520,6 +1118,8 @@ function AdminSystemInfo() {
             </div>
           </div>
         </div>
+        </div>
+        )}
       </div>
     </div>
   )

@@ -27,14 +27,16 @@ type SMBAuditHandler struct {
 
 // SMBAuditEntry represents a parsed SMB audit log entry
 type SMBAuditEntry struct {
-	Timestamp  time.Time `json:"timestamp"`
-	Username   string    `json:"username"`
-	ClientIP   string    `json:"clientIp"`
-	Hostname   string    `json:"hostname"`
-	ShareName  string    `json:"shareName"`
-	Operation  string    `json:"operation"`
-	FilePath   string    `json:"filePath"`
-	RawMessage string    `json:"rawMessage"`
+	Timestamp   time.Time `json:"timestamp"`
+	Username    string    `json:"username"`
+	ClientIP    string    `json:"clientIp"`
+	Hostname    string    `json:"hostname"`
+	ShareName   string    `json:"shareName"`
+	Operation   string    `json:"operation"`
+	FilePath    string    `json:"filePath"`
+	Failed      bool      `json:"failed"`
+	ErrorReason string    `json:"errorReason,omitempty"`
+	RawMessage  string    `json:"rawMessage"`
 }
 
 // NewSMBAuditHandler creates a new SMBAuditHandler
@@ -72,7 +74,22 @@ func parseAuditLine(line string) (*SMBAuditEntry, error) {
 		RawMessage: line,
 	}
 
-	// parts[5] is status (ok/fail)
+	// parts[5] is status ("ok" or "fail (Reason)")
+	statusPart := strings.TrimSpace(parts[5])
+	if strings.HasPrefix(strings.ToLower(statusPart), "fail") {
+		entry.Failed = true
+		if start := strings.Index(statusPart, "("); start != -1 {
+			if end := strings.LastIndex(statusPart, ")"); end > start {
+				entry.ErrorReason = strings.TrimSpace(statusPart[start+1 : end])
+			}
+		}
+		// Skip benign Windows Explorer / macOS Finder missing-file probes (ENOENT)
+		lowerReason := strings.ToLower(entry.ErrorReason)
+		if strings.Contains(lowerReason, "no such file or directory") {
+			return nil, fmt.Errorf("skipping benign ENOENT failure")
+		}
+	}
+
 	// For openat: parts[6] is mode (r/w), parts[7] is file path
 	// For other ops: parts[6] is file path
 	if parts[4] == "openat" {
@@ -80,8 +97,9 @@ func parseAuditLine(line string) (*SMBAuditEntry, error) {
 		if len(parts) >= 8 {
 			mode := parts[6]
 			entry.FilePath = parts[7]
-			// Skip read-only opens (r mode) to reduce noise
-			if mode == "r" {
+			// Skip successful read-only opens (r mode) to reduce noise,
+			// but always keep failed opens (e.g. Permission denied)
+			if !entry.Failed && mode == "r" {
 				return nil, fmt.Errorf("skipping read-only openat")
 			}
 		}
@@ -200,11 +218,19 @@ func (h *SMBAuditHandler) ProcessAuditLog() (int, error) {
 
 		// Log to audit table
 		action := mapOperationToAction(entry.Operation)
-		_ = h.auditHandler.LogEvent(userID, entry.ClientIP, action, auditPath, map[string]interface{}{
+		details := map[string]interface{}{
 			"smbShare":  entry.ShareName,
 			"smbClient": entry.Hostname,
 			"operation": entry.Operation,
-		})
+		}
+		if entry.Failed {
+			action = "smb_denied"
+			details["status"] = "fail"
+			if entry.ErrorReason != "" {
+				details["reason"] = entry.ErrorReason
+			}
+		}
+		_ = h.auditHandler.LogEvent(userID, entry.ClientIP, action, auditPath, details)
 
 		processedCount++
 	}
