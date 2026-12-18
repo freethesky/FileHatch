@@ -412,6 +412,13 @@ func main() {
 	adminApi.PUT("/smb/config", smbHandler.UpdateSMBConfig)
 	adminApi.GET("/smb/audit", smbAuditHandler.GetSMBAuditLogs)
 	adminApi.POST("/smb/audit/sync", smbAuditHandler.SyncSMBAuditLogs)
+	// Admin Session Management API
+	sessionHandler := handlers.NewSessionHandler(db, dataRoot)
+	adminApi.GET("/admin/sessions", sessionHandler.ListSessions)
+	adminApi.POST("/admin/sessions/:id/revoke", sessionHandler.RevokeSession)
+	adminApi.POST("/admin/sessions/revoke-user", sessionHandler.RevokeUserSessions)
+	adminApi.POST("/admin/sessions/revoke-others", sessionHandler.RevokeOtherSessions)
+	adminApi.DELETE("/admin/sessions/cleanup", sessionHandler.CleanupSessions)
 
 	// Audit logs API (admin only).
 	// ListAuditLogs returns every user's file paths, IP addresses and share

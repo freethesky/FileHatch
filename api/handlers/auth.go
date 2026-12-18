@@ -156,6 +156,7 @@ func GenerateJWTWithExpiration(userID, username string, isAdmin, rememberMe bool
 		IsAdmin:    isAdmin,
 		RememberMe: rememberMe,
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        generateSessionTokenID(),
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(expiration)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 			Issuer:    "filehatch",
@@ -449,6 +450,12 @@ func (h *AuthHandler) Login(c echo.Context) error {
 	if err != nil {
 		return RespondError(c, ErrInternal("Failed to generate token"))
 	}
+
+	// Record web session for admin session management
+	RecordUserSessionFromToken(
+		h.db, token, user.ID, user.Username, user.IsAdmin,
+		ip, c.Request().UserAgent(), "password", req.RememberMe, time.Now().Add(expiration),
+	)
 
 	// Reset brute force counters on successful login
 	if guard != nil {
@@ -820,6 +827,16 @@ func (h *AuthHandler) JWTMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 			return c.JSON(http.StatusUnauthorized, map[string]string{
 				"error": "Invalid token claims",
 			})
+		}
+
+		// Check if session has been forcibly revoked by an admin
+		if claims.ID != "" && IsSessionRevoked(h.db, claims.ID) {
+			return c.JSON(http.StatusUnauthorized, map[string]string{
+				"error": "Session has been revoked",
+			})
+		}
+		if claims.ID != "" {
+			TouchSessionActivity(h.db, claims.ID)
 		}
 
 		// Set user in context

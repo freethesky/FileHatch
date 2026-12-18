@@ -472,6 +472,12 @@ func (h *TOTPHandler) Verify2FA(c echo.Context) error {
 		})
 	}
 
+	// Record 2FA web session
+	RecordUserSessionFromToken(
+		h.db, token, user.ID, user.Username, user.IsAdmin,
+		c.RealIP(), c.Request().UserAgent(), "2fa", rememberMe, time.Now().Add(expiration),
+	)
+
 	// Audit log
 	_ = h.auditHandler.LogEvent(&user.ID, c.RealIP(), EventUserLogin, user.Username, map[string]interface{}{
 		"username":   user.Username,

@@ -18,7 +18,7 @@ interface VersionInfo {
   git_commit?: string
 }
 
-export type AdminView = 'users' | 'shared-folders' | 'external-storages' | 'settings' | 'sso' | 'logs' | 'system-info'
+export type AdminView = 'users' | 'shared-folders' | 'external-storages' | 'settings' | 'sso' | 'sessions' | 'logs' | 'system-info'
 
 interface SidebarProps {
   currentPath: string
@@ -514,6 +514,17 @@ function Sidebar({ currentPath, onNavigate, onAdminClick, isTrashView, isAdminMo
             >
               {icons.sso}
               <span>SSO 설정</span>
+            </Link>
+            <Link
+              to="/fhadmin/sessions"
+              className={`nav-item ${adminView === 'sessions' ? 'active' : ''}`}
+              onClick={() => onMobileClose?.()}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <rect x="2" y="3" width="20" height="14" rx="2" stroke="currentColor" strokeWidth="2"/>
+                <path d="M8 21H16M12 17V21" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+              </svg>
+              <span>세션 관리</span>
             </Link>
             <Link
               to="/fhadmin/logs"

@@ -24,6 +24,7 @@ import './styles/app.css'
 const AdminUserList = lazy(() => import('./components/AdminUserList'))
 const AdminSettings = lazy(() => import('./components/AdminSettings'))
 const AdminSSOSettings = lazy(() => import('./components/AdminSSOSettings'))
+const AdminSessions = lazy(() => import('./components/AdminSessions'))
 const AdminLogs = lazy(() => import('./components/AdminLogs'))
 const AdminSharedFolders = lazy(() => import('./components/AdminSharedFolders'))
 const AdminExternalStorages = lazy(() => import('./components/AdminExternalStorages'))
@@ -151,6 +152,7 @@ function App() {
     if (location.pathname === '/fhadmin/external-storages') return 'external-storages'
     if (location.pathname === '/fhadmin/settings') return 'settings'
     if (location.pathname === '/fhadmin/sso') return 'sso'
+    if (location.pathname === '/fhadmin/sessions') return 'sessions'
     if (location.pathname === '/fhadmin/logs') return 'logs'
     if (location.pathname === '/fhadmin/system-info') return 'system-info'
     return 'users'
@@ -515,6 +517,11 @@ function App() {
               <Route path="/fhadmin/sso" element={
                 <Suspense fallback={<AdminSkeleton />}>
                   <AdminSSOSettings />
+                </Suspense>
+              } />
+              <Route path="/fhadmin/sessions" element={
+                <Suspense fallback={<AdminSkeleton />}>
+                  <AdminSessions />
                 </Suspense>
               } />
               <Route path="/fhadmin/logs" element={

@@ -292,6 +292,8 @@ function AdminLogs() {
       'admin.user.deactivate': '사용자 비활성화',
       'admin.smb.enable': 'SMB 활성화',
       'admin.smb.disable': 'SMB 비활성화',
+      'admin.session.revoke': '세션 강제 종료',
+      'admin.session.cleanup': '만료 세션 정리',
       'admin.settings.update': '설정 변경',
     }
     return labels[eventType] || eventType
