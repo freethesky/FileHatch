@@ -1,0 +1,115 @@
+# FileHatch 지표 수집 오버레이 (Prometheus + Grafana)
+#
+# 운영:  docker compose -f docker-compose.yml -f docker-compose-monitoring.yaml up -d
+# 개발:  docker compose -f docker-compose-dev.yaml -f docker-compose-monitoring.yaml up -d
+#
+# - API는 FH_METRICS_ADDR(내부 전용 네트워크 "metrics"의 별칭 주소)에서만 /metrics를 제공합니다.
+#   공개 API 포트(8080)와 UI 프록시에는 /metrics가 없습니다.
+# - "metrics" 네트워크(API↔Prometheus 수집)와 "metrics_query" 네트워크(Prometheus↔Grafana 질의)는
+#   모두 internal이라 외부로 나가거나 포트를 게시할 수 없습니다. Grafana는 metrics에 없습니다.
+# - Prometheus는 기본 인증(--web.config.file)을 요구합니다. prometheus-auth-init이 FH_PROMETHEUS_PASSWORD로
+#   bcrypt 설정과 healthcheck 헤더 파일을 만든 뒤에만 Prometheus가 기동합니다.
+# - Grafana만 127.0.0.1:${FH_GRAFANA_PORT:-3300}에 게시됩니다. 외부 공개가 필요하면 TLS 리버스 프록시를 두십시오.
+# - 필수: FH_GRAFANA_PASSWORD (Grafana admin 비밀번호), FH_PROMETHEUS_PASSWORD (Prometheus 기본 인증, 12자 이상,
+#   A-Z a-z 0-9 . _ ~ - 문자만). 선택: FH_PROMETHEUS_USER (기본 filehatch_prometheus). 모두 .env에만 저장합니다.
+services:
+  api:
+    networks:
+      default: {}
+      metrics:
+        aliases: [api-metrics]
+    environment:
+      FH_METRICS_ADDR: ${FH_METRICS_ADDR:-api-metrics:9108}
+
+  prometheus-auth-init:
+    image: httpd:2.4.72-alpine
+    container_name: fh-prometheus-auth-init
+    restart: "no"
+    entrypoint: [/bin/sh, /init/auth-init.sh]
+    environment:
+      PROM_USER: ${FH_PROMETHEUS_USER:-filehatch_prometheus}
+      PROM_PASSWORD: ${FH_PROMETHEUS_PASSWORD:?set FH_PROMETHEUS_PASSWORD}
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    read_only: true
+    network_mode: none
+    volumes:
+      - ./ops/observability/prometheus/auth-init.sh:/init/auth-init.sh:ro
+      - prometheus_auth:/auth
+
+  prometheus:
+    image: prom/prometheus:v3.5.1
+    container_name: fh-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${FH_METRICS_RETENTION:-15d}
+      - --storage.tsdb.retention.size=${FH_METRICS_RETENTION_SIZE:-5GB}
+      - --web.listen-address=:9090
+      - --web.config.file=/etc/prometheus/auth/web.yml
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    read_only: true
+    volumes:
+      - ./ops/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ops/observability/prometheus/rules.yml:/etc/prometheus/rules.yml:ro
+      - prometheus_data:/prometheus
+      - prometheus_auth:/etc/prometheus/auth:ro
+    networks: [metrics, metrics_query]
+    depends_on:
+      prometheus-auth-init: {condition: service_completed_successfully}
+    healthcheck:
+      # 인증 헤더 파일로 /-/ready(TSDB 준비)를 확인합니다. 비밀번호는 명령 정의에 넣지 않습니다.
+      test: [CMD-SHELL, "wget -q -O /dev/null --header \"$$(cat /etc/prometheus/auth/health.header)\" http://localhost:9090/-/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  grafana:
+    image: grafana/grafana:12.3.1
+    container_name: fh-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${FH_GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${FH_GRAFANA_PASSWORD:?set FH_GRAFANA_PASSWORD}
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_SECURITY_COOKIE_SAMESITE: strict
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_SERVER_ROOT_URL: ${FH_GRAFANA_ROOT_URL:-http://localhost:3300/}
+      # 데이터소스 프로비저닝(basicAuth)에서 읽습니다.
+      FH_PROMETHEUS_USER: ${FH_PROMETHEUS_USER:-filehatch_prometheus}
+      FH_PROMETHEUS_PASSWORD: ${FH_PROMETHEUS_PASSWORD:?set FH_PROMETHEUS_PASSWORD}
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    ports: ["127.0.0.1:${FH_GRAFANA_PORT:-3300}:3000"]
+    volumes:
+      - ./ops/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/observability/grafana/dashboards:/var/lib/filehatch-dashboards:ro
+      - grafana_data:/var/lib/grafana
+    networks: [metrics_query, grafana_ui]
+    depends_on:
+      prometheus: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://localhost:3000/api/health]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+networks:
+  metrics:
+    internal: true
+  metrics_query:
+    internal: true
+  grafana_ui: {}
+
+volumes:
+  prometheus_data: {}
+  prometheus_auth: {}
+  grafana_data: {}

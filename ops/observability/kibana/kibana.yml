@@ -1,0 +1,36 @@
+# Kibana configuration for the FileHatch logging overlay (mounted read-only).
+# Secrets are substituted from the container environment at startup; they are
+# never written into this file.
+server.host: "0.0.0.0"
+server.shutdownTimeout: "5s"
+server.publicBaseUrl: "${FH_KIBANA_PUBLIC_URL}"
+
+elasticsearch.hosts: ["http://logs-es:9200"]
+elasticsearch.username: "kibana_system"
+elasticsearch.password: "${FH_LOGS_KIBANA_PASSWORD}"
+
+# One operator secret (FH_KIBANA_ENCRYPTION_KEY, at least 32 characters)
+# configures all three encryption keys.
+xpack.security.encryptionKey: "${FH_KIBANA_ENCRYPTION_KEY}"
+xpack.encryptedSavedObjects.encryptionKey: "${FH_KIBANA_ENCRYPTION_KEY}"
+xpack.reporting.encryptionKey: "${FH_KIBANA_ENCRYPTION_KEY}"
+
+# Kibana has no published port and sits behind the nginx htpasswd gateway on an
+# internal network, so readers sign in once (at the gateway) and continue as the
+# read-only viewer through the anonymous provider. Administrators choose
+# "Log in with Elasticsearch" (basic provider) on the login selector.
+xpack.security.authc.providers:
+  anonymous.gateway:
+    order: 0
+    description: "로그 열람(읽기 전용)"
+    credentials:
+      username: "${FH_LOGS_READER_USER}"
+      password: "${FH_LOGS_READER_PASSWORD}"
+  basic.admin:
+    order: 1
+    description: "관리자 로그인"
+
+telemetry.optIn: false
+telemetry.allowChangingOptInStatus: false
+newsfeed.enabled: false
+monitoring.ui.container.elasticsearch.enabled: true

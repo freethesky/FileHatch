@@ -1,0 +1,396 @@
+{
+  "uid": "filehatch-api",
+  "title": "FileHatch API",
+  "tags": [
+    "filehatch"
+  ],
+  "schemaVersion": 39,
+  "version": 2,
+  "editable": false,
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "초당 요청 수",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "filehatch-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(filehatch_http_request_duration_seconds_count[5m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "filehatch-prom"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "id": 2,
+      "title": "5xx 비율",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "filehatch-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(filehatch_http_request_errors_total{class=\"5xx\"}[5m])) / clamp_min(sum(rate(filehatch_http_request_duration_seconds_count[5m])), 0.001)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "filehatch-prom"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "id": 3,
+      "title": "95백분위 지연",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "filehatch-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(filehatch_http_request_duration_seconds_bucket[5m])))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "filehatch-prom"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "id": 4,
+      "title": "버전 저장 용량",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "filehatch-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "filehatch_file_versions_stored_bytes",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "filehatch-prom"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "id": 5,
+      "title": "경로별 95백분위 지연",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "filehatch-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10, histogram_quantile(0.95, sum by (le, route) (rate(filehatch_http_request_duration_seconds_bucket[5m]))))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "filehatch-prom"
+          },
+          "legendFormat": "{{route}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 6,
+      "title": "경로별 오류 (4xx·5xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "filehatch-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10, sum by (route, class) (rate(filehatch_http_request_errors_total[5m])) > 0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "filehatch-prom"
+          },
+          "legendFormat": "{{route}} {{class}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 7,
+      "title": "파일 버전 저장량",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "filehatch-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "filehatch_file_versions_stored_bytes",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "filehatch-prom"
+          },
+          "legendFormat": "bytes"
+        },
+        {
+          "refId": "B",
+          "expr": "filehatch_file_versions_stored",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "filehatch-prom"
+          },
+          "legendFormat": "versions"
+        },
+        {
+          "refId": "C",
+          "expr": "filehatch_file_versions_tracked_files",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "filehatch-prom"
+          },
+          "legendFormat": "files"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 8,
+      "title": "파일 버전 실패 (1시간)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "filehatch-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "increase(filehatch_file_versions_prune_failures_total[1h])",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "filehatch-prom"
+          },
+          "legendFormat": "정리 실패"
+        },
+        {
+          "refId": "B",
+          "expr": "increase(filehatch_file_versions_snapshot_failures_total[1h])",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "filehatch-prom"
+          },
+          "legendFormat": "저장 실패"
+        },
+        {
+          "refId": "C",
+          "expr": "increase(filehatch_file_versions_restore_failures_total[1h])",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "filehatch-prom"
+          },
+          "legendFormat": "복원 실패"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 9,
+      "title": "요청 이벤트 전송",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "filehatch-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(filehatch_request_events_shipped_total[5m])",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "filehatch-prom"
+          },
+          "legendFormat": "전송/s"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(filehatch_request_events_dropped_total[5m])",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "filehatch-prom"
+          },
+          "legendFormat": "누락/s"
+        },
+        {
+          "refId": "C",
+          "expr": "filehatch_request_events_queued",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "filehatch-prom"
+          },
+          "legendFormat": "대기"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 10,
+      "title": "수집기 상태",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "filehatch-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "filehatch_collector_success",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "filehatch-prom"
+          },
+          "legendFormat": "{{collector}}"
+        },
+        {
+          "refId": "B",
+          "expr": "up{job=\"filehatch\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "filehatch-prom"
+          },
+          "legendFormat": "scrape up"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      }
+    }
+  ]
+}

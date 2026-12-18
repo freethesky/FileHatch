@@ -1,0 +1,36 @@
+groups:
+  - name: filehatch
+    rules:
+      - alert: FileHatchMetricsDown
+        expr: up{job="filehatch"} == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: FileHatch 지표 수집 실패
+      - alert: FileHatchHigh5xxRate
+        expr: sum(rate(filehatch_http_request_errors_total{class="5xx"}[5m])) / clamp_min(sum(rate(filehatch_http_request_duration_seconds_count[5m])), 0.001) > 0.05
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: API 5xx 비율이 5%를 초과
+      - alert: FileHatchSlowRequests
+        expr: histogram_quantile(0.95, sum by (le) (rate(filehatch_http_request_duration_seconds_bucket[5m]))) > 2
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: API 95백분위 지연이 2초를 초과
+      - alert: FileHatchVersionCleanupFailures
+        expr: increase(filehatch_file_versions_prune_failures_total[1h]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: 파일 버전 정리 실패 발생
+      - alert: FileHatchVersionSnapshotFailures
+        expr: increase(filehatch_file_versions_snapshot_failures_total[1h]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: 파일 버전 저장 실패 발생
+      - alert: FileHatchRequestEventsDropped
+        expr: increase(filehatch_request_events_dropped_total[15m]) > 100
+        labels: {severity: info}
+        annotations:
+          summary: 요청 이벤트 전송 누락 증가 (로그 파이프라인 확인)

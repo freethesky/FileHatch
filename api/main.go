@@ -19,6 +19,7 @@ import (
 	"github.com/svrforum/FileHatch/api/database"
 	_ "github.com/svrforum/FileHatch/api/docs" // Swagger docs
 	"github.com/svrforum/FileHatch/api/handlers"
+	"github.com/svrforum/FileHatch/api/observability"
 	echoSwagger "github.com/swaggo/echo-swagger"
 	"golang.org/x/time/rate"
 )
@@ -70,6 +71,22 @@ func main() {
 	// Initialize Echo
 	e := echo.New()
 	e.HideBanner = true
+
+	// Observability (feature 2/5): outermost middleware so 429, panics and
+	// errors are all measured. Metrics/event shipping stay off unless
+	// FH_METRICS_ADDR / FH_REQUEST_EVENT_URL are set.
+	obsCfg := observability.ConfigFromEnv()
+	obsCfg.Version = Version
+	obsCfg.Collectors = []observability.Collector{
+		observability.FileVersionCollector(func() observability.FileVersionStats {
+			return observability.FileVersionStats(handlers.FileVersionMetricsSnapshot())
+		}),
+	}
+	obs, err := observability.New(obsCfg)
+	if err != nil {
+		log.Fatalf("observability: %v", err)
+	}
+	e.Use(obs.Middleware)
 
 	// Initialise structured logging before anything can log. Without this the
 	// package-level zerolog logger stays a zero value whose writer is nil, so
@@ -714,6 +731,16 @@ func main() {
 	// WebDAV handler
 	webdavHandler := handlers.NewWebDAVHandler(db, dataRoot, h)
 
+	// Observability: freeze route labels after all routes are registered,
+	// then start event shipping and the internal metrics listener (never on
+	// the public Echo server).
+	obs.SetRoutes(e.Routes())
+	obs.StartShipping(shutdownCtx)
+	if err := obs.ServeMetrics(shutdownCtx); err != nil {
+		log.Printf("Warning: metrics listener disabled: %v", err)
+	}
+	webdavMetrics := obs.WrapHandler("/webdav", webdavHandler)
+
 	// Get port from environment or default
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -724,7 +751,7 @@ func main() {
 	// This is necessary because Echo's routing doesn't work well with WebDAV methods
 	combinedHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/webdav") {
-			webdavHandler.ServeHTTP(w, r)
+			webdavMetrics.ServeHTTP(w, r)
 			return
 		}
 		e.ServeHTTP(w, r)

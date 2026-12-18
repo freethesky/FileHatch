@@ -1,0 +1,15 @@
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: filehatch-prom
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    # Prometheus requires basic auth (--web.config.file). Values come from the
+    # grafana service environment (FH_PROMETHEUS_USER / FH_PROMETHEUS_PASSWORD).
+    basicAuth: true
+    basicAuthUser: ${FH_PROMETHEUS_USER}
+    secureJsonData:
+      basicAuthPassword: ${FH_PROMETHEUS_PASSWORD}
