@@ -6,7 +6,7 @@
 #   docker compose -f docker-compose-dev.yaml --profile office up -d   # With OnlyOffice
 #   docker compose -f docker-compose-dev.yaml --profile sso up -d      # With Keycloak SSO
 #
-# For production (with pre-built GHCR images):
+# For production (with pre-built Docker Hub images):
 #   docker compose up -d
 
 services:

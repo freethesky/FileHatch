@@ -15,7 +15,7 @@ services:
   # 1. Main Backend (Go)
   api:
     container_name: fh-api
-    image: svrforum/filehatch-api:${IMAGE_TAG:?IMAGE_TAG is required for production}
+    image: "svrforum/filehatch-api:${IMAGE_TAG:-0.18.0}"
     restart: unless-stopped
     extra_hosts:
       - "localhost:host-gateway"
@@ -61,7 +61,7 @@ services:
   # 2. Frontend (React + Express)
   ui:
     container_name: fh-ui
-    image: svrforum/filehatch-ui:${IMAGE_TAG:?IMAGE_TAG is required for production}
+    image: "svrforum/filehatch-ui:${IMAGE_TAG:-0.18.0}"
     restart: unless-stopped
     ports:
       - "${UI_PORT:-3080}:3000"
@@ -84,7 +84,7 @@ services:
   # 3. SMB Service (Sidecar)
   samba:
     container_name: fh-samba
-    image: svrforum/filehatch-samba:${IMAGE_TAG:?IMAGE_TAG is required for production}
+    image: "svrforum/filehatch-samba:${IMAGE_TAG:-0.18.0}"
     restart: unless-stopped
     network_mode: host
     environment:
