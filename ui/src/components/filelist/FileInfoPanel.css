@@ -182,6 +182,13 @@
   margin-bottom: var(--spacing-xs);
 }
 
+/* metadata-label의 고정 폭(40px)은 '이전 버전'을 두 줄로 나누므로 헤더에서는 해제한다. */
+.file-details-panel .versions-header .metadata-label {
+  width: auto;
+  padding-top: 0;
+  white-space: nowrap;
+}
+
 .file-details-panel .versions-count {
   font-size: 11px;
   color: var(--text-tertiary);
