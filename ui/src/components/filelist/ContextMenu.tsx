@@ -171,11 +171,13 @@ function ContextMenu({
 
   if (!contextMenu) return null
 
-  // Filter out Office file types when OnlyOffice is not available
+  // Filter out Office/HWP file types when their respective viewer/editor is disabled
   const officeTypes = ['docx', 'xlsx', 'pptx']
-  const filteredFileTypeOptions = onlyOfficeAvailable
-    ? fileTypeOptions
-    : fileTypeOptions.filter(option => !officeTypes.includes(option.type))
+  const filteredFileTypeOptions = fileTypeOptions.filter(option => {
+    if (!onlyOfficeAvailable && officeTypes.includes(option.type)) return false
+    if (!onHwpOpen && option.type === 'hwp') return false
+    return true
+  })
 
   const renderFileTypeIcon = (icon: string) => {
     switch (icon) {

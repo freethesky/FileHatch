@@ -8,25 +8,50 @@ import (
 	"log"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
-	"github.com/svrforum/FileHatch/api/appconfig"
 )
 
-// getOnlyOfficeInternalURL returns the internal Docker network URL for OnlyOffice
-func getOnlyOfficeInternalURL() string {
-	return appconfig.OnlyOfficeInternalURL()
+func isOnlyOfficeEnabled() bool {
+	val := strings.ToLower(strings.TrimSpace(GetSettingWithEnvFallback(nil, "onlyoffice_enabled")))
+	return val != "false" && val != "0"
 }
 
-// getOnlyOfficePublicURL returns the public URL for OnlyOffice (for browser access)
-// If not set, returns empty string and the frontend will use default behavior
+func getOnlyOfficeMode() string {
+	mode := strings.ToLower(strings.TrimSpace(GetSettingWithEnvFallback(nil, "onlyoffice_mode")))
+	if mode == "external" {
+		return "external"
+	}
+	return "docker"
+}
+
+func getOnlyOfficeBoolSetting(key string, defaultVal bool) bool {
+	val := strings.ToLower(strings.TrimSpace(GetSettingWithEnvFallback(nil, key)))
+	if val == "" {
+		return defaultVal
+	}
+	return val != "false" && val != "0"
+}
+
+// getOnlyOfficeInternalURL returns the internal URL for OnlyOffice (API -> OnlyOffice).
+// In external mode, if onlyoffice_internal_url is empty, it falls back to onlyoffice_public_url.
+func getOnlyOfficeInternalURL() string {
+	internal := strings.TrimRight(GetSettingWithEnvFallback(nil, "onlyoffice_internal_url"), "/")
+	if getOnlyOfficeMode() == "external" && internal == "" {
+		return getOnlyOfficePublicURL()
+	}
+	return internal
+}
+
+// getOnlyOfficePublicURL returns the public URL for OnlyOffice (for browser access).
+// Priority: DB system_settings (onlyoffice_public_url) > ONLYOFFICE_PUBLIC_URL env var.
+// If not set, returns empty string and the frontend will use default behavior.
 func getOnlyOfficePublicURL() string {
-	if url := os.Getenv("ONLYOFFICE_PUBLIC_URL"); url != "" {
-		return strings.TrimSuffix(url, "/")
+	if rawURL := GetSettingWithEnvFallback(nil, "onlyoffice_public_url"); rawURL != "" {
+		return strings.TrimSuffix(rawURL, "/")
 	}
 	return ""
 }
@@ -152,6 +177,11 @@ func (h *Handler) OnlyOfficeCallback(c echo.Context) error {
 
 // GetOnlyOfficeConfig returns configuration for OnlyOffice editor
 func (h *Handler) GetOnlyOfficeConfig(c echo.Context) error {
+	if !isOnlyOfficeEnabled() {
+		return c.JSON(http.StatusServiceUnavailable, map[string]string{
+			"error": "OnlyOffice is disabled in system settings",
+		})
+	}
 	requestPath := c.Param("*")
 	if requestPath == "" {
 		return c.JSON(http.StatusBadRequest, map[string]string{
@@ -233,7 +263,7 @@ func (h *Handler) GetOnlyOfficeConfig(c echo.Context) error {
 
 	// Build the host URL - use internal Docker network address for OnlyOffice to access
 	// OnlyOffice container needs to reach API via Docker internal network
-	internalBaseURL := appconfig.APIInternalURL()
+	internalBaseURL := strings.TrimRight(GetSettingWithEnvFallback(nil, "onlyoffice_callback_base_url"), "/")
 
 	// Also build external URL for browser access (callback display only)
 	scheme := "http"
@@ -257,21 +287,31 @@ func (h *Handler) GetOnlyOfficeConfig(c echo.Context) error {
 		editorMode = "view"
 	}
 
+	editorLang := strings.TrimSpace(GetSettingWithEnvFallback(nil, "onlyoffice_lang"))
+	if editorLang == "" {
+		editorLang = "ko"
+	}
+	autosaveEnabled := canEdit && getOnlyOfficeBoolSetting("onlyoffice_autosave", true)
+	forcesaveEnabled := canEdit && getOnlyOfficeBoolSetting("onlyoffice_forcesave", true)
+	coeditingMode := strings.TrimSpace(GetSettingWithEnvFallback(nil, "onlyoffice_coediting_mode"))
+	if coeditingMode != "fast" {
+		coeditingMode = "strict"
+	}
+
 	editorConfig := map[string]interface{}{
 		"user": map[string]interface{}{
 			"id":   claims.UserID,
 			"name": claims.Username,
 		},
-		"lang": "ko",
+		"lang": editorLang,
 		"mode": editorMode,
 		"customization": map[string]interface{}{
-			"autosave":  canEdit,
-			"forcesave": canEdit,
+			"autosave":  autosaveEnabled,
+			"forcesave": forcesaveEnabled,
 		},
-		// Disable co-editing to avoid potential SDK bugs with presentations
 		"coEditing": map[string]interface{}{
-			"mode":   "strict",
-			"change": false,
+			"mode":   coeditingMode,
+			"change": coeditingMode == "fast",
 		},
 	}
 
@@ -298,13 +338,17 @@ func (h *Handler) GetOnlyOfficeConfig(c echo.Context) error {
 
 // GetOnlyOfficeSettings returns OnlyOffice configuration settings for the frontend
 func (h *Handler) GetOnlyOfficeSettings(c echo.Context) error {
+	enabled := isOnlyOfficeEnabled()
+	mode := getOnlyOfficeMode()
 	publicURL := getOnlyOfficePublicURL()
 	internalURL := getOnlyOfficeInternalURL()
 
-	// Actually check if OnlyOffice is running by making a healthcheck request
-	available := checkOnlyOfficeHealth(internalURL)
+	// Only check health when enabled and an internal URL is configured
+	available := enabled && internalURL != "" && checkOnlyOfficeHealth(internalURL)
 
 	return c.JSON(http.StatusOK, map[string]interface{}{
+		"enabled":   enabled,
+		"mode":      mode,
 		"publicUrl": publicURL,
 		"available": available,
 	})

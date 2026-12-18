@@ -61,6 +61,71 @@ func (h *AuditHandler) StopAuditLogger() {
 	})
 }
 
+// GetRetentionDays returns the audit log retention period in days with DB > env > default (365) priority.
+func (h *AuditHandler) GetRetentionDays() int {
+	var db *sql.DB
+	if h != nil {
+		db = h.db
+	}
+	days := GetSettingIntWithEnvFallback(db, "audit_log_retention_days", 365)
+	if days < 1 {
+		return 365
+	}
+	return days
+}
+
+// CleanupExpiredLogs deletes audit_logs rows older than the configured retention period.
+func (h *AuditHandler) CleanupExpiredLogs(ctx context.Context) (int64, error) {
+	if h == nil || h.db == nil {
+		return 0, nil
+	}
+	retentionDays := h.GetRetentionDays()
+	cutoff := time.Now().UTC().AddDate(0, 0, -retentionDays)
+
+	result, err := h.db.ExecContext(ctx, "DELETE FROM audit_logs WHERE ts < $1", cutoff)
+	if err != nil {
+		return 0, err
+	}
+	deleted, _ := result.RowsAffected()
+	if deleted > 0 {
+		log.Printf("[Audit] Cleaned up %d expired audit logs older than %d days", deleted, retentionDays)
+	}
+	return deleted, nil
+}
+
+// StartRetentionCleanup starts a background goroutine that periodically purges expired audit logs.
+func (h *AuditHandler) StartRetentionCleanup(ctx context.Context, period time.Duration) {
+	if h == nil || h.db == nil {
+		return
+	}
+	if period <= 0 {
+		period = 24 * time.Hour
+	}
+
+	go func() {
+		runCleanup := func() {
+			cleanupCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			if _, err := h.CleanupExpiredLogs(cleanupCtx); err != nil && ctx.Err() == nil {
+				log.Printf("[Audit] Failed to clean up expired audit logs: %v", err)
+			}
+		}
+
+		runCleanup()
+
+		ticker := time.NewTicker(period)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				runCleanup()
+			}
+		}
+	}()
+}
+
 func (h *AuditHandler) flushLoop() {
 	defer close(h.done)
 	ticker := time.NewTicker(auditFlushInterval)

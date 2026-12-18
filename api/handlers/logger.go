@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"os"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -11,9 +12,21 @@ import (
 
 var logger zerolog.Logger
 
+// ApplyLogLevel parses and sets the global zerolog level (debug, info, warn, error).
+// Invalid or empty values fall back to info.
+func ApplyLogLevel(level string) zerolog.Level {
+	parsed, err := zerolog.ParseLevel(strings.ToLower(strings.TrimSpace(level)))
+	if err != nil || parsed == zerolog.NoLevel {
+		parsed = zerolog.InfoLevel
+	}
+	zerolog.SetGlobalLevel(parsed)
+	return parsed
+}
+
 // InitLogger initializes the structured logger
 func InitLogger(development bool) {
 	zerolog.TimeFieldFormat = time.RFC3339
+	ApplyLogLevel(GetSettingWithEnvFallback(nil, "log_level"))
 
 	if development {
 		// Pretty console output for development

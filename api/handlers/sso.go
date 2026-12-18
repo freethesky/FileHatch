@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -90,9 +89,9 @@ func generateState() (string, error) {
 	return base64.URLEncoding.EncodeToString(b), nil
 }
 
-// getExternalURL returns the EXTERNAL_URL environment variable if set
+// getExternalURL returns the external URL with DB > EXTERNAL_URL env var priority.
 func getExternalURL() string {
-	if extURL := os.Getenv("EXTERNAL_URL"); extURL != "" {
+	if extURL := GetSettingWithEnvFallback(nil, "external_url"); extURL != "" {
 		return strings.TrimSuffix(extURL, "/")
 	}
 	return ""

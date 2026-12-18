@@ -27,6 +27,27 @@ interface SystemSettings {
   x_frame_options: string
   // SMB Settings
   smb_enabled: string
+  smb_workgroup: string
+  // Storage & Office Settings
+  thumbnail_cache_size_mb: string
+  onlyoffice_enabled: string
+  onlyoffice_mode: string
+  onlyoffice_internal_url: string
+  onlyoffice_callback_base_url: string
+  onlyoffice_public_url: string
+  onlyoffice_lang: string
+  onlyoffice_autosave: string
+  onlyoffice_forcesave: string
+  onlyoffice_coediting_mode: string
+  rhwp_enabled: string
+  rhwp_studio_url: string
+  // Audit Settings
+  audit_log_retention_days: string
+  // Web & Logging Settings
+  external_url: string
+  cors_allowed_origins: string
+  allowed_origins: string
+  log_level: string
   [key: string]: string
 }
 
@@ -74,10 +95,51 @@ function AdminSettings() {
     csp_enabled: 'true',
     x_frame_options: 'SAMEORIGIN',
     // SMB Settings
-    smb_enabled: 'true'
+    smb_enabled: 'true',
+    smb_workgroup: 'WORKGROUP',
+    // Storage & Office Settings
+    thumbnail_cache_size_mb: '500',
+    onlyoffice_enabled: 'true',
+    onlyoffice_mode: 'docker',
+    onlyoffice_public_url: '',
+    onlyoffice_internal_url: 'http://onlyoffice',
+    onlyoffice_callback_base_url: 'http://api:8080',
+    onlyoffice_lang: 'ko',
+    onlyoffice_autosave: 'true',
+    onlyoffice_forcesave: 'true',
+    onlyoffice_coediting_mode: 'strict',
+    rhwp_enabled: 'true',
+    rhwp_studio_url: '/rhwp/',
+    // Audit Settings
+    audit_log_retention_days: '365',
+    // Web & Logging Settings
+    external_url: '',
+    cors_allowed_origins: '',
+    allowed_origins: '',
+    log_level: 'info'
   })
   const [initialSettings, setInitialSettings] = useState<SystemSettings | null>(null)
+  const [onlyOfficeStatus, setOnlyOfficeStatus] = useState<{ checked: boolean; checking: boolean; available: boolean }>({
+    checked: false,
+    checking: false,
+    available: false,
+  })
   const hasUnsavedChanges = initialSettings !== null && JSON.stringify(settings) !== JSON.stringify(initialSettings)
+
+  const handleCheckOnlyOffice = async () => {
+    setOnlyOfficeStatus((prev) => ({ ...prev, checking: true }))
+    try {
+      const res = await fetch(`${API_BASE}/onlyoffice/settings`)
+      if (res.ok) {
+        const data = await res.json()
+        setOnlyOfficeStatus({ checked: true, checking: false, available: Boolean(data.available) })
+      } else {
+        setOnlyOfficeStatus({ checked: true, checking: false, available: false })
+      }
+    } catch {
+      setOnlyOfficeStatus({ checked: true, checking: false, available: false })
+    }
+  }
 
   // Convert bytes to GB for display
   const bytesToGB = (bytes: string) => {
@@ -122,7 +184,28 @@ function AdminSettings() {
           csp_enabled: 'true',
           x_frame_options: 'SAMEORIGIN',
           // SMB Settings
-          smb_enabled: 'true'
+          smb_enabled: 'true',
+          smb_workgroup: 'WORKGROUP',
+          // Storage & Office Settings
+          thumbnail_cache_size_mb: '500',
+          onlyoffice_enabled: 'true',
+          onlyoffice_mode: 'docker',
+          onlyoffice_public_url: '',
+          onlyoffice_internal_url: 'http://onlyoffice',
+          onlyoffice_callback_base_url: 'http://api:8080',
+          onlyoffice_lang: 'ko',
+          onlyoffice_autosave: 'true',
+          onlyoffice_forcesave: 'true',
+          onlyoffice_coediting_mode: 'strict',
+          rhwp_enabled: 'true',
+          rhwp_studio_url: '/rhwp/',
+          // Audit Settings
+          audit_log_retention_days: '365',
+          // Web & Logging Settings
+          external_url: '',
+          cors_allowed_origins: '',
+          allowed_origins: '',
+          log_level: 'info'
         }
         data.settings?.forEach((s: { key: string; value: string }) => {
           if (s.key in loadedSettings) {
@@ -375,6 +458,24 @@ function AdminSettings() {
                 <span className="as-input-unit">시간</span>
               </div>
             </div>
+            <div className="as-divider"></div>
+            <div className="as-setting-row">
+              <div className="as-setting-info">
+                <label htmlFor="audit-log-retention-days">감사 로그 보관 기간</label>
+                <span className="as-setting-desc">감사 로그를 보관하는 일수입니다. (1~3650일)</span>
+              </div>
+              <div className="as-setting-input-group">
+                <input
+                  id="audit-log-retention-days"
+                  type="number"
+                  value={settings.audit_log_retention_days}
+                  onChange={(e) => setSettings({ ...settings, audit_log_retention_days: e.target.value })}
+                  min="1"
+                  max="3650"
+                />
+                <span className="as-input-unit">일</span>
+              </div>
+            </div>
           </div>
         </div>
           </div>
@@ -463,6 +564,274 @@ function AdminSettings() {
                 />
                 <span className="as-input-unit">GB</span>
               </div>
+            </div>
+            <div className="as-divider"></div>
+            <div className="as-setting-row">
+              <div className="as-setting-info">
+                <label htmlFor="thumbnail-cache-size-mb">썸네일 캐시 크기</label>
+                <span className="as-setting-desc">이미지 및 동영상 썸네일 캐시 최대 용량입니다. (50~10240 MB)</span>
+              </div>
+              <div className="as-setting-input-group">
+                <input
+                  id="thumbnail-cache-size-mb"
+                  type="number"
+                  value={settings.thumbnail_cache_size_mb}
+                  onChange={(e) => setSettings({ ...settings, thumbnail_cache_size_mb: e.target.value })}
+                  min="50"
+                  max="10240"
+                />
+                <span className="as-input-unit">MB</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* OnlyOffice Document Server Settings */}
+        <div className="as-section">
+          <div className="as-section-header">
+            <div className="as-section-icon storage">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                <rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" strokeWidth="2"/>
+                <path d="M7 9H17M7 13H14M7 17H11" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+              </svg>
+            </div>
+            <div className="as-section-title">
+              <div className="as-section-title-row">
+                <h3>OnlyOffice 문서 서버</h3>
+                {settings.onlyoffice_enabled !== 'true' ? (
+                  <span className="as-status-badge muted">비활성화</span>
+                ) : onlyOfficeStatus.checked ? (
+                  <span className={`as-status-badge ${onlyOfficeStatus.available ? 'success' : 'error'}`}>
+                    {onlyOfficeStatus.available ? '연결됨' : '연결 안 됨'}
+                  </span>
+                ) : null}
+              </div>
+              <p>Word, Excel, PowerPoint 문서의 웹 미리보기 및 편집 서버를 구성합니다.</p>
+            </div>
+            <button
+              type="button"
+              className="as-check-btn"
+              onClick={handleCheckOnlyOffice}
+              disabled={onlyOfficeStatus.checking || settings.onlyoffice_enabled !== 'true'}
+            >
+              {onlyOfficeStatus.checking ? '확인 중...' : '연결 확인'}
+            </button>
+          </div>
+          <div className="as-section-content">
+            <div className="as-setting-row">
+              <div className="as-setting-info">
+                <label htmlFor="onlyoffice-enabled">OnlyOffice 활성화</label>
+                <span className="as-setting-desc">비활성화하면 Office 문서 편집 메뉴와 신규 Office 문서 생성이 숨겨집니다.</span>
+              </div>
+              <label className="as-toggle">
+                <input
+                  id="onlyoffice-enabled"
+                  type="checkbox"
+                  checked={settings.onlyoffice_enabled === 'true'}
+                  onChange={(e) => setSettings({ ...settings, onlyoffice_enabled: e.target.checked ? 'true' : 'false' })}
+                />
+                <span className="as-toggle-slider"></span>
+              </label>
+            </div>
+            <div className="as-divider"></div>
+            <div className="as-setting-row">
+              <div className="as-setting-info">
+                <label>실행 방식</label>
+                <span className="as-setting-desc">자체 Docker 컨테이너(--profile office) 또는 별도 외부 OnlyOffice 서버 연동을 선택합니다.</span>
+              </div>
+              <div className="as-mode-segment" role="radiogroup" aria-label="OnlyOffice 실행 방식">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.onlyoffice_mode !== 'external'}
+                  className={`as-mode-btn ${settings.onlyoffice_mode !== 'external' ? 'active' : ''}`}
+                  disabled={settings.onlyoffice_enabled !== 'true'}
+                  onClick={() => setSettings({
+                    ...settings,
+                    onlyoffice_mode: 'docker',
+                    onlyoffice_internal_url: settings.onlyoffice_internal_url || 'http://onlyoffice',
+                    onlyoffice_callback_base_url: settings.onlyoffice_callback_base_url || 'http://api:8080',
+                  })}
+                >
+                  자체 도커 실행
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.onlyoffice_mode === 'external'}
+                  className={`as-mode-btn ${settings.onlyoffice_mode === 'external' ? 'active' : ''}`}
+                  disabled={settings.onlyoffice_enabled !== 'true'}
+                  onClick={() => setSettings({ ...settings, onlyoffice_mode: 'external' })}
+                >
+                  외부 URL 연동
+                </button>
+              </div>
+            </div>
+            {settings.onlyoffice_mode !== 'external' ? (
+              <div className="as-mode-note">
+                <strong>자체 도커 모드:</strong> <code>docker compose --profile office up -d</code>로 실행된 <code>fh-onlyoffice</code> 컨테이너를 사용합니다. 내부 통신 주소는 기본값(<code>http://onlyoffice</code> / <code>http://api:8080</code>)을 사용하며, 리버스 프록시 환경일 때만 아래 외부 접속 URL을 입력하세요.
+              </div>
+            ) : (
+              <div className="as-mode-note">
+                <strong>외부 URL 모드:</strong> 별도로 호스팅 중인 OnlyOffice Document Server에 연결합니다. 외부 서버가 문서를 저장할 수 있도록 OnlyOffice에서 FileHatch로 접근 가능한 콜백 URL을 정확히 입력하세요.
+              </div>
+            )}
+            <div className="as-divider"></div>
+            <div className="as-setting-row">
+              <div className="as-setting-info">
+                <label htmlFor="onlyoffice-public-url">OnlyOffice 외부 접속 URL</label>
+                <span className="as-setting-desc">
+                  {settings.onlyoffice_mode !== 'external'
+                    ? '선택 사항 — 리버스 프록시로 외부 노출 시 브라우저가 접속할 URL입니다. 비워두면 기본 프록시(/onlyoffice)를 사용합니다.'
+                    : '필수 — 브라우저에서 외부 OnlyOffice 문서 서버에 접속할 URL입니다.'}
+                </span>
+              </div>
+              <input
+                id="onlyoffice-public-url"
+                type="text"
+                className="as-text-input as-setting-text-input"
+                value={settings.onlyoffice_public_url}
+                onChange={(e) => setSettings({ ...settings, onlyoffice_public_url: e.target.value })}
+                placeholder="https://office.example.com"
+                disabled={settings.onlyoffice_enabled !== 'true'}
+              />
+            </div>
+            {([
+              ['onlyoffice_internal_url', 'FileHatch에서 접속할 OnlyOffice URL', 'FileHatch API가 상태 확인 및 저장 파일 다운로드 시 접근할 OnlyOffice 주소입니다.', 'https://office.example.com'],
+              ['onlyoffice_callback_base_url', 'OnlyOffice에서 접속할 FileHatch URL', '문서 다운로드와 저장 콜백 수신에 사용합니다. OnlyOffice 서버에서 접근 가능한 FileHatch 기본 주소를 입력하세요.', 'https://files.example.com'],
+            ] as const).map(([key, label, description, placeholder]) => (
+              <div className="as-setting-row" key={key}>
+                <div className="as-setting-info">
+                  <label htmlFor={key}>{label}</label>
+                  <span className="as-setting-desc">{description}</span>
+                </div>
+                <input
+                  id={key}
+                  type="url"
+                  className="as-text-input as-setting-text-input"
+                  value={settings[key]}
+                  placeholder={placeholder}
+                  disabled={settings.onlyoffice_enabled !== 'true' || settings.onlyoffice_mode !== 'external'}
+                  onChange={e => setSettings({ ...settings, [key]: e.target.value })}
+                />
+              </div>
+            ))}
+            <div className="as-divider"></div>
+            <div className="as-setting-row">
+              <div className="as-setting-info">
+                <label htmlFor="onlyoffice-lang">편집기 표시 언어</label>
+                <span className="as-setting-desc">OnlyOffice 웹 편집기 UI에 적용할 기본 언어입니다.</span>
+              </div>
+              <select
+                id="onlyoffice-lang"
+                className="as-select-input"
+                value={settings.onlyoffice_lang}
+                disabled={settings.onlyoffice_enabled !== 'true'}
+                onChange={(e) => setSettings({ ...settings, onlyoffice_lang: e.target.value })}
+              >
+                <option value="ko">한국어 (ko)</option>
+                <option value="en">English (en)</option>
+                <option value="ja">日本語 (ja)</option>
+                <option value="zh">中文 (zh)</option>
+              </select>
+            </div>
+            <div className="as-setting-row">
+              <div className="as-setting-info">
+                <label htmlFor="onlyoffice-coediting-mode">공동 편집 모드</label>
+                <span className="as-setting-desc">엄격(Strict)은 단락 잠금 후 저장 반영, 빠름(Fast)은 실시간 동시 편집을 지원합니다.</span>
+              </div>
+              <select
+                id="onlyoffice-coediting-mode"
+                className="as-select-input"
+                value={settings.onlyoffice_coediting_mode}
+                disabled={settings.onlyoffice_enabled !== 'true'}
+                onChange={(e) => setSettings({ ...settings, onlyoffice_coediting_mode: e.target.value })}
+              >
+                <option value="strict">엄격 (Strict · 권장)</option>
+                <option value="fast">빠름 (Fast · 실시간)</option>
+              </select>
+            </div>
+            <div className="as-setting-row">
+              <div className="as-setting-info">
+                <label htmlFor="onlyoffice-autosave">자동 저장 (AutoSave)</label>
+                <span className="as-setting-desc">편집 내용을 주기적으로 자동 저장합니다.</span>
+              </div>
+              <label className="as-toggle">
+                <input
+                  id="onlyoffice-autosave"
+                  type="checkbox"
+                  checked={settings.onlyoffice_autosave === 'true'}
+                  disabled={settings.onlyoffice_enabled !== 'true'}
+                  onChange={(e) => setSettings({ ...settings, onlyoffice_autosave: e.target.checked ? 'true' : 'false' })}
+                />
+                <span className="as-toggle-slider"></span>
+              </label>
+            </div>
+            <div className="as-setting-row">
+              <div className="as-setting-info">
+                <label htmlFor="onlyoffice-forcesave">강제 저장 (ForceSave)</label>
+                <span className="as-setting-desc">편집기 상단 저장 버튼(Ctrl+S) 클릭 시 즉시 FileHatch에 반영합니다.</span>
+              </div>
+              <label className="as-toggle">
+                <input
+                  id="onlyoffice-forcesave"
+                  type="checkbox"
+                  checked={settings.onlyoffice_forcesave === 'true'}
+                  disabled={settings.onlyoffice_enabled !== 'true'}
+                  onChange={(e) => setSettings({ ...settings, onlyoffice_forcesave: e.target.checked ? 'true' : 'false' })}
+                />
+                <span className="as-toggle-slider"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        {/* HWP/HWPX (rhwp) Settings */}
+        <div className="as-section">
+          <div className="as-section-header">
+            <div className="as-section-icon storage">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                <path d="M14 2H6C4.89543 2 4 2.89543 4 4V20C4 21.1046 4.89543 22 6 22H18C19.1046 22 20 21.1046 20 20V8L14 2Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                <path d="M14 2V8H20" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                <path d="M8 13H16M8 17H13" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+              </svg>
+            </div>
+            <div className="as-section-title">
+              <h3>한글 문서 (HWP / HWPX) 뷰어·편집기</h3>
+              <p>내장 rhwp(WebAssembly)를 이용한 한글 문서 미리보기 및 편집 기능을 관리합니다.</p>
+            </div>
+          </div>
+          <div className="as-section-content">
+            <div className="as-setting-row">
+              <div className="as-setting-info">
+                <label htmlFor="rhwp-enabled">HWP/HWPX 미리보기 및 편집 활성화</label>
+                <span className="as-setting-desc">활성화하면 브라우저에서 .hwp/.hwpx 파일을 바로 미리보기·수정하고 새 한글 문서를 생성할 수 있습니다.</span>
+              </div>
+              <label className="as-toggle">
+                <input
+                  id="rhwp-enabled"
+                  type="checkbox"
+                  checked={settings.rhwp_enabled === 'true'}
+                  onChange={(e) => setSettings({ ...settings, rhwp_enabled: e.target.checked ? 'true' : 'false' })}
+                />
+                <span className="as-toggle-slider"></span>
+              </label>
+            </div>
+            <div className="as-divider"></div>
+            <div className="as-setting-row">
+              <div className="as-setting-info">
+                <label htmlFor="rhwp-studio-url">rhwp Studio URL</label>
+                <span className="as-setting-desc">비워두면 내장 자체 호스팅 경로(/rhwp/)를 사용합니다. 별도 사내 미러나 외부 URL을 지정할 수 있습니다.</span>
+              </div>
+              <input
+                id="rhwp-studio-url"
+                type="text"
+                className="as-text-input as-setting-text-input"
+                value={settings.rhwp_studio_url}
+                onChange={(e) => setSettings({ ...settings, rhwp_studio_url: e.target.value })}
+                placeholder="/rhwp/"
+                disabled={settings.rhwp_enabled !== 'true'}
+              />
             </div>
           </div>
         </div>
@@ -625,6 +994,90 @@ function AdminSettings() {
             )}
           </div>
         </div>
+
+        {/* External Access & Logging Settings */}
+        <div className="as-section">
+          <div className="as-section-header">
+            <div className="as-section-icon security">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2"/>
+                <path d="M2 12H22" stroke="currentColor" strokeWidth="2"/>
+                <path d="M12 2C14.5013 4.73835 15.9228 8.29203 16 12C15.9228 15.708 14.5013 19.2616 12 22C9.49872 19.2616 8.07725 15.708 8 12C8.07725 8.29203 9.49872 4.73835 12 2Z" stroke="currentColor" strokeWidth="2"/>
+              </svg>
+            </div>
+            <div className="as-section-title">
+              <h3>접속 및 로그 설정</h3>
+              <p>외부 접속 주소, 오리진 허용 목록 및 서버 로그 레벨을 관리합니다.</p>
+            </div>
+          </div>
+          <div className="as-section-content">
+            <div className="as-setting-row">
+              <div className="as-setting-info">
+                <label htmlFor="external-url">외부 접속 URL</label>
+                <span className="as-setting-desc">공유 링크 및 외부 알림에 사용되는 기본 접속 URL입니다.</span>
+              </div>
+              <input
+                id="external-url"
+                type="text"
+                className="as-text-input as-setting-text-input"
+                value={settings.external_url}
+                onChange={(e) => setSettings({ ...settings, external_url: e.target.value })}
+                placeholder="https://vault.example.com"
+              />
+            </div>
+            <div className="as-divider"></div>
+            <div className="as-setting-row">
+              <div className="as-setting-info">
+                <div className="as-setting-label-row">
+                  <label htmlFor="cors-allowed-origins">CORS 허용 오리진</label>
+                  <span className="as-restart-badge">재시작 필요</span>
+                </div>
+                <span className="as-setting-desc">교차 출처 요청을 허용할 오리진 목록입니다. (쉼표로 구분)</span>
+              </div>
+              <input
+                id="cors-allowed-origins"
+                type="text"
+                className="as-text-input as-setting-text-input"
+                value={settings.cors_allowed_origins}
+                onChange={(e) => setSettings({ ...settings, cors_allowed_origins: e.target.value })}
+                placeholder="https://vault.example.com"
+              />
+            </div>
+            <div className="as-divider"></div>
+            <div className="as-setting-row">
+              <div className="as-setting-info">
+                <label htmlFor="allowed-origins">WebSocket 허용 오리진</label>
+                <span className="as-setting-desc">WebSocket 연결을 허용할 오리진 목록입니다. (쉼표로 구분)</span>
+              </div>
+              <input
+                id="allowed-origins"
+                type="text"
+                className="as-text-input as-setting-text-input"
+                value={settings.allowed_origins}
+                onChange={(e) => setSettings({ ...settings, allowed_origins: e.target.value })}
+                placeholder="https://vault.example.com"
+              />
+            </div>
+            <div className="as-divider"></div>
+            <div className="as-setting-row">
+              <div className="as-setting-info">
+                <label htmlFor="log-level">로그 레벨</label>
+                <span className="as-setting-desc">서버 로그 출력 상세 수준을 선택합니다.</span>
+              </div>
+              <select
+                id="log-level"
+                className="as-select"
+                value={settings.log_level}
+                onChange={(e) => setSettings({ ...settings, log_level: e.target.value })}
+              >
+                <option value="debug">debug</option>
+                <option value="info">info</option>
+                <option value="warn">warn</option>
+                <option value="error">error</option>
+              </select>
+            </div>
+          </div>
+        </div>
           </div>
         )}
 
@@ -668,10 +1121,20 @@ function AdminSettings() {
                 <div className="as-divider"></div>
                 <div className="as-setting-row">
                   <div className="as-setting-info">
-                    <label>작업 그룹</label>
-                    <span className="as-setting-desc">Windows 네트워크 작업 그룹 이름입니다.</span>
+                    <div className="as-setting-label-row">
+                      <label htmlFor="smb-workgroup">SMB 워크그룹</label>
+                      <span className="as-restart-badge">재시작 필요</span>
+                    </div>
+                    <span className="as-setting-desc">Windows 네트워크 작업 그룹 이름입니다. (최대 15자)</span>
                   </div>
-                  <div className="as-readonly-value">WORKGROUP</div>
+                  <input
+                    id="smb-workgroup"
+                    type="text"
+                    className="as-text-input as-setting-text-input"
+                    value={settings.smb_workgroup}
+                    onChange={(e) => setSettings({ ...settings, smb_workgroup: e.target.value })}
+                    maxLength={15}
+                  />
                 </div>
                 <div className="as-divider"></div>
                 <div className="as-setting-row">

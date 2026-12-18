@@ -16,8 +16,9 @@ import (
 )
 
 // getAllowedOrigins returns the list of allowed origins for WebSocket connections
+// Priority: DB system_settings (allowed_origins > cors_allowed_origins) > env vars > defaults.
 func getAllowedOrigins() []string {
-	return appconfig.AllowedOrigins()
+	return GetWebSocketAllowedOrigins(nil)
 }
 
 // isOriginAllowed checks if the origin is in the allowed list

@@ -23,15 +23,15 @@ import (
 	"golang.org/x/time/rate"
 )
 
-// getCORSOrigins returns allowed CORS origins from environment or defaults
+// getCORSOrigins returns allowed CORS origins from DB settings, environment, or defaults
 func getCORSOrigins() []string {
-	result := appconfig.AllowedOrigins()
+	result := handlers.GetCORSAllowedOrigins(nil)
 	log.Printf("CORS: Configured origins: %v", result)
 	return result
 }
 
 // fixLocationHeader rewrites the Location header to use the correct scheme and host
-// for reverse proxy setups. Priority: EXTERNAL_URL > X-Forwarded-Proto/Host > original
+// for reverse proxy setups. Priority: external_url (DB > EXTERNAL_URL env) > X-Forwarded-Proto/Host > original
 func fixLocationHeader(location string, req *http.Request) string {
 	// Parse the original location URL
 	parsedLoc, err := url.Parse(location)
@@ -39,8 +39,8 @@ func fixLocationHeader(location string, req *http.Request) string {
 		return location
 	}
 
-	// 1. Check EXTERNAL_URL environment variable first
-	if extURL := os.Getenv("EXTERNAL_URL"); extURL != "" {
+	// 1. Check external_url (DB setting > EXTERNAL_URL environment variable) first
+	if extURL := handlers.GetSettingWithEnvFallback(nil, "external_url"); extURL != "" {
 		parsedExt, err := url.Parse(extURL)
 		if err == nil && parsedExt.Scheme != "" && parsedExt.Host != "" {
 			parsedLoc.Scheme = parsedExt.Scheme
@@ -95,6 +95,9 @@ func main() {
 	// Create Settings handler early for middleware configuration
 	settingsHandler := handlers.NewSettingsHandler(db)
 	handlers.SetGlobalSettingsHandler(settingsHandler)
+
+	// Apply log level from DB settings (falls back to LOG_LEVEL env var / info)
+	handlers.ApplyLogLevel(settingsHandler.GetSettingWithEnvFallback("log_level"))
 
 	// Conditionally apply Security Headers Middleware based on settings
 	if settingsHandler.IsSecurityHeadersEnabled() {
@@ -151,8 +154,12 @@ func main() {
 		},
 	}))
 	e.Use(middleware.Recover())
+	// Log initial CORS origins at startup; AllowOriginFunc evaluates DB/env dynamically per request.
+	_ = getCORSOrigins()
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
-		AllowOrigins: getCORSOrigins(),
+		AllowOriginFunc: func(origin string) (bool, error) {
+			return handlers.IsCORSOriginAllowed(origin, handlers.GetCORSAllowedOrigins(nil)), nil
+		},
 		AllowMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodHead, http.MethodOptions},
 		AllowHeaders: []string{
 			"Accept",
@@ -220,6 +227,7 @@ func main() {
 	// Create Audit handler
 	auditHandler := handlers.NewAuditHandler(db, dataRoot)
 	settingsHandler.SetAuditHandler(auditHandler)
+	auditHandler.StartRetentionCleanup(shutdownCtx, 24*time.Hour)
 
 	userImportHandler := handlers.NewUserImportHandler(db, handlers.UserImportOptions{
 		DataRoot:         dataRoot,

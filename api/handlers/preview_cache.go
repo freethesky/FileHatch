@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -173,13 +174,35 @@ func (c *PreviewCache) StartCleanup(interval time.Duration) {
 	})
 }
 
-// cleanup removes expired cache entries
+// getThumbnailCacheMaxBytes returns the configured thumbnail/preview cache size limit in bytes.
+// Priority: DB system_settings (thumbnail_cache_size_mb) > THUMBNAIL_CACHE_SIZE_MB env > default 500 MB.
+func getThumbnailCacheMaxBytes() int64 {
+	mb := GetSettingIntWithEnvFallback(nil, "thumbnail_cache_size_mb", 500)
+	if mb <= 0 {
+		mb = 500
+	}
+	return int64(mb) * 1024 * 1024
+}
+
+type cacheFileEntry struct {
+	path    string
+	size    int64
+	modTime time.Time
+}
+
+// cleanup removes expired cache entries and evicts oldest entries if total size exceeds the configured limit.
 func (c *PreviewCache) cleanup() {
+	c.cleanupWithMaxBytes(getThumbnailCacheMaxBytes())
+}
+
+func (c *PreviewCache) cleanupWithMaxBytes(maxBytes int64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	now := time.Now()
 	removed := 0
+	var remaining []cacheFileEntry
+	var totalSize int64
 
 	_ = filepath.Walk(c.cacheDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -191,12 +214,36 @@ func (c *PreviewCache) cleanup() {
 		}
 
 		if now.Sub(info.ModTime()) > c.maxAge {
-			os.Remove(path)
-			removed++
+			if err := os.Remove(path); err == nil {
+				removed++
+			}
+			return nil
 		}
 
+		remaining = append(remaining, cacheFileEntry{
+			path:    path,
+			size:    info.Size(),
+			modTime: info.ModTime(),
+		})
+		totalSize += info.Size()
 		return nil
 	})
+
+	// Enforce maximum cache size by evicting oldest entries first.
+	if maxBytes > 0 && totalSize > maxBytes {
+		sort.Slice(remaining, func(i, j int) bool {
+			return remaining[i].modTime.Before(remaining[j].modTime)
+		})
+		for _, entry := range remaining {
+			if totalSize <= maxBytes {
+				break
+			}
+			if err := os.Remove(entry.path); err == nil {
+				totalSize -= entry.size
+				removed++
+			}
+		}
+	}
 
 	if removed > 0 {
 		LogInfo("Preview cache cleanup", "removed", removed)

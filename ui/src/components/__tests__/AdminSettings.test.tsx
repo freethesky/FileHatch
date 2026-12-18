@@ -79,4 +79,40 @@ describe('AdminSettings 비밀번호 정책', () => {
     expect(screen.getByRole('heading', { name: 'SMB/CIFS 설정' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '변경 취소' })).toBeInTheDocument()
   })
+
+  it('각 탭에 추가된 8개 시스템 설정 필드를 렌더링하고 기본값을 표시한다', async () => {
+    const user = userEvent.setup()
+    render(<AdminSettings />)
+
+    await screen.findByRole('tablist', { name: '시스템 설정 분류' })
+
+    // 인증 및 비밀번호 탭
+    const auditRetentionInput = screen.getByLabelText('감사 로그 보관 기간')
+    expect(auditRetentionInput).toHaveValue(365)
+    expect(auditRetentionInput).toHaveAttribute('min', '1')
+    expect(auditRetentionInput).toHaveAttribute('max', '3650')
+
+    // 파일 및 저장소 탭
+    await user.click(screen.getByRole('tab', { name: '파일 및 저장소' }))
+    const thumbCacheInput = screen.getByLabelText('썸네일 캐시 크기')
+    expect(thumbCacheInput).toHaveValue(500)
+    expect(thumbCacheInput).toHaveAttribute('min', '50')
+    expect(thumbCacheInput).toHaveAttribute('max', '10240')
+    expect(screen.getByLabelText('OnlyOffice 외부 접속 URL')).toHaveAttribute('placeholder', 'https://office.example.com')
+    expect(screen.getByLabelText('FileHatch에서 접속할 OnlyOffice URL')).toHaveAttribute('type', 'url')
+    expect(screen.getByLabelText('OnlyOffice에서 접속할 FileHatch URL')).toHaveAttribute('placeholder', 'https://files.example.com')
+
+    // 웹 보안 탭
+    await user.click(screen.getByRole('tab', { name: '웹 보안' }))
+    expect(screen.getByLabelText('외부 접속 URL')).toHaveAttribute('placeholder', 'https://vault.example.com')
+    expect(screen.getByLabelText('CORS 허용 오리진')).toHaveAttribute('placeholder', 'https://vault.example.com')
+    expect(screen.getByLabelText('WebSocket 허용 오리진')).toHaveAttribute('placeholder', 'https://vault.example.com')
+    expect(screen.getByLabelText('로그 레벨')).toHaveValue('info')
+
+    // 네트워크 공유 탭
+    await user.click(screen.getByRole('tab', { name: '네트워크 공유' }))
+    const smbWorkgroupInput = screen.getByLabelText('SMB 워크그룹')
+    expect(smbWorkgroupInput).toHaveValue('WORKGROUP')
+    expect(smbWorkgroupInput).toHaveAttribute('maxlength', '15')
+  })
 })

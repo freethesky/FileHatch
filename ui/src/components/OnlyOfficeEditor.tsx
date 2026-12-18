@@ -161,6 +161,11 @@ function OnlyOfficeEditor({ config, publicUrl, onClose, onError }: OnlyOfficeEdi
     // The UI Express server proxies /onlyoffice/* to the OnlyOffice container (server.cjs)
     // This avoids requiring direct port 8088 access, which fails behind reverse proxies or with HTTPS
     const onlyOfficeUrl = publicUrl || `${window.location.origin}/onlyoffice`
+    const scriptUrl = `${onlyOfficeUrl}/web-apps/apps/api/documents/api.js`
+    if (script && script.src !== scriptUrl) {
+      script.remove()
+      script = null
+    }
 
     // Delayed initialization to ensure DOM is ready
     const delayedInit = () => {
@@ -176,12 +181,12 @@ function OnlyOfficeEditor({ config, publicUrl, onClose, onError }: OnlyOfficeEdi
     if (!script) {
       script = document.createElement('script')
       script.id = scriptId
-      script.src = `${onlyOfficeUrl}/web-apps/apps/api/documents/api.js`
+      script.src = scriptUrl
       script.async = true
       script.onload = delayedInit
       script.onerror = () => {
         if (isMountedRef.current) {
-          setError('OnlyOffice가 설치되어 있지 않습니다. docker compose --profile office up -d 로 시작하세요.')
+          setError('문서 서버를 불러올 수 없습니다. 시스템 설정의 OnlyOffice 외부 접속 URL과 서버 상태를 확인하세요.')
           setIsLoading(false)
         }
       }

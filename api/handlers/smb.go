@@ -330,6 +330,25 @@ func (h *SMBHandler) DeleteSMBUser(c echo.Context) error {
 	})
 }
 
+// GetWorkgroup returns the configured SMB workgroup with DB > SMB_WORKGROUP env > default priority.
+func (h *SMBHandler) GetWorkgroup() string {
+	return GetSettingWithEnvFallback(h.db, "smb_workgroup")
+}
+
+// hasDBWorkgroup checks if smb_workgroup is explicitly configured in system_settings.
+func (h *SMBHandler) hasDBWorkgroup() (string, bool) {
+	if h == nil || h.db == nil {
+		return "", false
+	}
+	var value string
+	if err := h.db.QueryRow("SELECT value FROM system_settings WHERE key = 'smb_workgroup'").Scan(&value); err == nil {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed, true
+		}
+	}
+	return "", false
+}
+
 // GetSMBConfig returns current SMB configuration
 func (h *SMBHandler) GetSMBConfig(c echo.Context) error {
 	if _, err := RequireAdmin(c); err != nil {
@@ -349,7 +368,7 @@ func (h *SMBHandler) GetSMBConfig(c echo.Context) error {
 
 	// Parse simple values from config
 	config := SMBConfig{
-		Workgroup:   "WORKGROUP",
+		Workgroup:   h.GetWorkgroup(),
 		ServerName:  "FileHatch SMB Server",
 		GuestAccess: false,
 	}
@@ -364,6 +383,11 @@ func (h *SMBHandler) GetSMBConfig(c echo.Context) error {
 		} else if strings.HasPrefix(line, "guest ok = ") {
 			config.GuestAccess = strings.TrimPrefix(line, "guest ok = ") == "yes"
 		}
+	}
+
+	// DB setting takes precedence over smb.conf if explicitly saved via Admin Settings.
+	if dbWorkgroup, ok := h.hasDBWorkgroup(); ok {
+		config.Workgroup = dbWorkgroup
 	}
 
 	return c.JSON(http.StatusOK, config)
@@ -386,7 +410,7 @@ func (h *SMBHandler) UpdateSMBConfig(c echo.Context) error {
 	}
 
 	if config.Workgroup == "" {
-		config.Workgroup = "WORKGROUP"
+		config.Workgroup = h.GetWorkgroup()
 	}
 	if config.ServerName == "" {
 		config.ServerName = "FileHatch SMB Server"

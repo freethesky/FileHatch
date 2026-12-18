@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v4"
-	"github.com/svrforum/FileHatch/api/appconfig"
+
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -707,12 +707,14 @@ func (h *ShareHandler) DownloadShare(c echo.Context) error {
 			userID = &claims.UserID
 			accessorUsername = claims.Username
 		}
-		_ = h.auditHandler.LogEvent(userID, c.RealIP(), EventShareAccess, path, map[string]interface{}{
-			"action":   "download",
-			"shareRef": shareTokenFingerprint(token),
-			"filename": filename,
-			"size":     size,
-		})
+		if h.auditHandler != nil {
+			_ = h.auditHandler.LogEvent(userID, c.RealIP(), EventShareAccess, path, map[string]interface{}{
+				"action":   "download",
+				"shareRef": shareTokenFingerprint(token),
+				"filename": filename,
+				"size":     size,
+			})
+		}
 
 		if h.notificationService != nil {
 			title := "공유 링크가 접속되었습니다"
@@ -914,7 +916,7 @@ func (h *ShareHandler) GetShareOnlyOfficeConfig(c echo.Context) error {
 	documentKey := fmt.Sprintf("share_%s_%d", shareToken, modTime.Unix())
 
 	// Build URLs
-	internalBaseURL := appconfig.APIInternalURL()
+	internalBaseURL := strings.TrimRight(GetSettingWithEnvFallback(nil, "onlyoffice_callback_base_url"), "/")
 
 	// Get owner info for display
 	var ownerUsername string

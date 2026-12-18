@@ -5,7 +5,10 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"net/url"
+	"os"
 	"os/exec"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -13,6 +16,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v4"
+	"github.com/svrforum/FileHatch/api/appconfig"
 )
 
 // SettingsHandler handles system settings operations
@@ -66,6 +70,10 @@ func NewSettingsHandler(db *sql.DB) *SettingsHandler {
 
 // GetSetting retrieves a single setting value with caching
 func (h *SettingsHandler) GetSetting(key string) (string, error) {
+	if h == nil || h.db == nil {
+		return "", nil
+	}
+
 	// Check cache first
 	h.mu.RLock()
 	if entry, ok := h.cache[key]; ok && time.Now().Before(entry.expiresAt) {
@@ -178,6 +186,289 @@ func (h *SettingsHandler) InvalidateCache(key string) {
 	h.mu.Unlock()
 }
 
+// envBackedSettingDef describes a system setting that falls back to an environment variable and default value.
+type envBackedSettingDef struct {
+	key          string
+	envVar       string
+	defaultValue string
+	description  string
+}
+
+var envBackedSettings = []envBackedSettingDef{
+	{key: "onlyoffice_enabled", envVar: "ONLYOFFICE_ENABLED", defaultValue: "true", description: "Enable OnlyOffice document viewer and editor"},
+	{key: "onlyoffice_mode", envVar: "ONLYOFFICE_MODE", defaultValue: "docker", description: "OnlyOffice deployment mode (docker or external)"},
+	{key: "onlyoffice_internal_url", envVar: "ONLYOFFICE_INTERNAL_URL", defaultValue: "http://onlyoffice", description: "Document server URL reachable by FileHatch"},
+	{key: "onlyoffice_callback_base_url", envVar: "API_INTERNAL_URL", defaultValue: "http://api:8080", description: "FileHatch URL reachable by the document server"},
+	{key: "onlyoffice_lang", envVar: "ONLYOFFICE_LANG", defaultValue: "ko", description: "OnlyOffice editor UI language (ko, en, ja, zh)"},
+	{key: "onlyoffice_autosave", envVar: "ONLYOFFICE_AUTOSAVE", defaultValue: "true", description: "Enable OnlyOffice editor autosave"},
+	{key: "onlyoffice_forcesave", envVar: "ONLYOFFICE_FORCESAVE", defaultValue: "true", description: "Enable OnlyOffice editor forcesave"},
+	{key: "onlyoffice_coediting_mode", envVar: "ONLYOFFICE_COEDITING_MODE", defaultValue: "strict", description: "OnlyOffice co-editing mode (strict or fast)"},
+	{
+		key:          "external_url",
+		envVar:       "EXTERNAL_URL",
+		defaultValue: "",
+		description:  "External public URL for FileHatch",
+	},
+	{
+		key:          "cors_allowed_origins",
+		envVar:       "CORS_ALLOWED_ORIGINS",
+		defaultValue: "",
+		description:  "Allowed CORS origins (comma-separated)",
+	},
+	{
+		key:          "allowed_origins",
+		envVar:       "ALLOWED_ORIGINS",
+		defaultValue: "",
+		description:  "Allowed WebSocket/API origins (comma-separated)",
+	},
+	{
+		key:          "onlyoffice_public_url",
+		envVar:       "ONLYOFFICE_PUBLIC_URL",
+		defaultValue: "",
+		description:  "Public URL for OnlyOffice document server",
+	},
+	{
+		key:          "audit_log_retention_days",
+		envVar:       "AUDIT_LOG_RETENTION_DAYS",
+		defaultValue: "365",
+		description:  "Audit log retention period in days (1-3650)",
+	},
+	{
+		key:          "thumbnail_cache_size_mb",
+		envVar:       "THUMBNAIL_CACHE_SIZE_MB",
+		defaultValue: "500",
+		description:  "Thumbnail cache maximum size in MB (50-10240)",
+	},
+	{
+		key:          "log_level",
+		envVar:       "LOG_LEVEL",
+		defaultValue: "info",
+		description:  "Application log level (debug, info, warn, error)",
+	},
+	{
+		key:          "smb_workgroup",
+		envVar:       "SMB_WORKGROUP",
+		defaultValue: "WORKGROUP",
+		description:  "SMB/Samba workgroup name (1-15 characters)",
+	},
+	{
+		key:          "rhwp_enabled",
+		envVar:       "RHWP_ENABLED",
+		defaultValue: "true",
+		description:  "Enable built-in HWP/HWPX viewer and editor (rhwp)",
+	},
+	{
+		key:          "rhwp_studio_url",
+		envVar:       "RHWP_STUDIO_URL",
+		defaultValue: "/rhwp/",
+		description:  "URL for rhwp HWP viewer/editor studio (relative path or HTTP(S) URL)",
+	},
+}
+
+func resolveEnvBackedDefault(def envBackedSettingDef) string {
+	if val, ok := os.LookupEnv(def.envVar); ok && strings.TrimSpace(val) != "" {
+		return strings.TrimSpace(val)
+	}
+	return def.defaultValue
+}
+
+func findEnvBackedSetting(key string) (envBackedSettingDef, bool) {
+	for _, def := range envBackedSettings {
+		if def.key == key {
+			return def, true
+		}
+	}
+	return envBackedSettingDef{}, false
+}
+
+// GetSettingWithEnvFallback returns the setting value from DB first, falling back to its
+// corresponding environment variable and default value. Safe to call on a nil handler or DB.
+func (h *SettingsHandler) GetSettingWithEnvFallback(key string) string {
+	if h != nil && h.db != nil {
+		if val, err := h.GetSetting(key); err == nil && strings.TrimSpace(val) != "" {
+			return strings.TrimSpace(val)
+		}
+	}
+	if def, ok := findEnvBackedSetting(key); ok {
+		return resolveEnvBackedDefault(def)
+	}
+	return ""
+}
+
+// GetSettingWithEnvFallback resolves a system setting with priority: DB > env var > default.
+// When db is nil, it uses the global SettingsHandler if initialized. When db is non-nil and
+// matches the global SettingsHandler's DB, it uses the cached SettingsHandler; otherwise it
+// queries db directly. Any DB nil/error safely falls back to the environment variable and default.
+func GetSettingWithEnvFallback(db *sql.DB, key string) string {
+	if db != nil {
+		if sh := GetGlobalSettingsHandler(); sh != nil && sh.db == db {
+			return sh.GetSettingWithEnvFallback(key)
+		}
+		var value string
+		if err := db.QueryRow("SELECT value FROM system_settings WHERE key = $1", key).Scan(&value); err == nil {
+			if trimmed := strings.TrimSpace(value); trimmed != "" {
+				return trimmed
+			}
+		}
+	} else if sh := GetGlobalSettingsHandler(); sh != nil && sh.db != nil {
+		return sh.GetSettingWithEnvFallback(key)
+	}
+
+	if def, ok := findEnvBackedSetting(key); ok {
+		return resolveEnvBackedDefault(def)
+	}
+	return ""
+}
+
+// GetSettingIntWithEnvFallback resolves an integer system setting with priority: DB > env var > default.
+func GetSettingIntWithEnvFallback(db *sql.DB, key string, defaultValue int) int {
+	raw := GetSettingWithEnvFallback(db, key)
+	if raw == "" {
+		return defaultValue
+	}
+	val, err := strconv.Atoi(raw)
+	if err != nil {
+		return defaultValue
+	}
+	return val
+}
+
+func parseOriginList(raw string) []string {
+	parts := strings.Split(raw, ",")
+	result := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			result = append(result, strings.TrimRight(trimmed, "/"))
+		}
+	}
+	return result
+}
+
+// GetCORSAllowedOrigins returns allowed HTTP CORS origins with DB > env > default priority.
+// It checks cors_allowed_origins first, then falls back to allowed_origins, then appconfig defaults.
+func GetCORSAllowedOrigins(db *sql.DB) []string {
+	raw := GetSettingWithEnvFallback(db, "cors_allowed_origins")
+	if raw == "" {
+		raw = GetSettingWithEnvFallback(db, "allowed_origins")
+	}
+	if raw != "" {
+		return parseOriginList(raw)
+	}
+	return appconfig.AllowedOrigins()
+}
+
+// GetWebSocketAllowedOrigins returns allowed WebSocket origins with DB > env > default priority.
+// It checks allowed_origins first, then falls back to cors_allowed_origins, then appconfig defaults.
+func GetWebSocketAllowedOrigins(db *sql.DB) []string {
+	raw := GetSettingWithEnvFallback(db, "allowed_origins")
+	if raw == "" {
+		raw = GetSettingWithEnvFallback(db, "cors_allowed_origins")
+	}
+	if raw != "" {
+		return parseOriginList(raw)
+	}
+	return appconfig.AllowedOrigins()
+}
+
+// IsCORSOriginAllowed checks whether an HTTP Origin header matches any entry in allowed.
+func IsCORSOriginAllowed(origin string, allowed []string) bool {
+	origin = strings.TrimRight(strings.TrimSpace(origin), "/")
+	if origin == "" {
+		return false
+	}
+	for _, entry := range allowed {
+		entry = strings.TrimRight(strings.TrimSpace(entry), "/")
+		if entry == "" {
+			continue
+		}
+		if entry == "*" || entry == origin {
+			return true
+		}
+		// Match scheme + wildcard subdomain, e.g. https://*.example.com
+		if idx := strings.Index(entry, "://*."); idx != -1 {
+			prefix := entry[:idx+3] // "https://"
+			suffix := entry[idx+4:] // ".example.com"
+			if strings.HasPrefix(origin, prefix) && strings.HasSuffix(origin, suffix) && len(origin) > len(prefix)+len(suffix) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func validateSettingValue(key, value string) error {
+	switch key {
+	case "onlyoffice_enabled", "onlyoffice_autosave", "onlyoffice_forcesave":
+		if value != "true" && value != "false" {
+			return fmt.Errorf("%s must be true or false", key)
+		}
+	case "onlyoffice_mode":
+		if value != "docker" && value != "external" {
+			return fmt.Errorf("onlyoffice_mode must be docker or external")
+		}
+	case "onlyoffice_lang":
+		switch value {
+		case "ko", "en", "ja", "zh":
+		default:
+			return fmt.Errorf("onlyoffice_lang must be one of ko, en, ja, zh")
+		}
+	case "onlyoffice_coediting_mode":
+		if value != "strict" && value != "fast" {
+			return fmt.Errorf("onlyoffice_coediting_mode must be strict or fast")
+		}
+	case "onlyoffice_public_url", "onlyoffice_internal_url", "onlyoffice_callback_base_url":
+		value = strings.TrimSpace(value)
+		if value == "" {
+			return nil
+		}
+		u, err := url.Parse(value)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+			return fmt.Errorf("%s requires an HTTP(S) base URL without credentials, query or fragment", key)
+		}
+	case "audit_log_retention_days":
+		days, err := strconv.Atoi(value)
+		if err != nil || days < 1 || days > 3650 {
+			return fmt.Errorf("audit_log_retention_days must be an integer between 1 and 3650")
+		}
+	case "thumbnail_cache_size_mb":
+		sizeMB, err := strconv.Atoi(value)
+		if err != nil || sizeMB < 50 || sizeMB > 10240 {
+			return fmt.Errorf("thumbnail_cache_size_mb must be an integer between 50 and 10240")
+		}
+	case "log_level":
+		switch value {
+		case "debug", "info", "warn", "error":
+		default:
+			return fmt.Errorf("log_level must be one of debug, info, warn, error")
+		}
+	case "smb_workgroup":
+		trimmed := strings.TrimSpace(value)
+		if len(trimmed) < 1 || len(trimmed) > 15 {
+			return fmt.Errorf("smb_workgroup must be between 1 and 15 characters")
+		}
+	case "rhwp_enabled":
+		if value != "true" && value != "false" {
+			return fmt.Errorf("rhwp_enabled must be true or false")
+		}
+	case "rhwp_studio_url":
+		trimmed := strings.TrimSpace(value)
+		if trimmed == "" {
+			return nil
+		}
+		if strings.HasPrefix(trimmed, "/") {
+			if strings.HasPrefix(trimmed, "//") || strings.ContainsAny(trimmed, "?#") {
+				return fmt.Errorf("rhwp_studio_url relative path must start with a single / without query or fragment")
+			}
+			return nil
+		}
+		u, err := url.Parse(trimmed)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+			return fmt.Errorf("rhwp_studio_url requires a relative path (e.g. /rhwp/) or an HTTP(S) URL without credentials, query or fragment")
+		}
+	}
+	return nil
+}
+
 // GetAllSettings returns all system settings (admin only)
 func (h *SettingsHandler) GetAllSettings(c echo.Context) error {
 	rows, err := h.db.Query(`
@@ -193,13 +484,29 @@ func (h *SettingsHandler) GetAllSettings(c echo.Context) error {
 	defer rows.Close()
 
 	settings := make([]SystemSetting, 0)
+	existingKeys := make(map[string]bool)
 	for rows.Next() {
 		var s SystemSetting
 		if err := rows.Scan(&s.Key, &s.Value, &s.Description, &s.UpdatedAt); err != nil {
 			continue
 		}
+		existingKeys[s.Key] = true
 		settings = append(settings, s)
 	}
+
+	for _, def := range envBackedSettings {
+		if !existingKeys[def.key] {
+			settings = append(settings, SystemSetting{
+				Key:         def.key,
+				Value:       resolveEnvBackedDefault(def),
+				Description: def.description,
+			})
+		}
+	}
+
+	sort.Slice(settings, func(i, j int) bool {
+		return settings[i].Key < settings[j].Key
+	})
 
 	return c.JSON(http.StatusOK, map[string]interface{}{
 		"settings": settings,
@@ -232,6 +539,12 @@ func (h *SettingsHandler) UpdateSetting(c echo.Context) error {
 		})
 	}
 
+	if err := validateSettingValue(req.Key, req.Value); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"error": err.Error(),
+		})
+	}
+
 	// Update in database
 	result, err := h.db.Exec(`
 		UPDATE system_settings
@@ -261,6 +574,9 @@ func (h *SettingsHandler) UpdateSetting(c echo.Context) error {
 
 	// Invalidate cache
 	h.InvalidateCache(req.Key)
+	if req.Key == "log_level" {
+		ApplyLogLevel(req.Value)
+	}
 
 	return c.JSON(http.StatusOK, map[string]interface{}{
 		"success": true,
@@ -292,6 +608,14 @@ func (h *SettingsHandler) UpdateSettings(c echo.Context) error {
 		return c.JSON(http.StatusBadRequest, map[string]string{
 			"error": "No settings provided",
 		})
+	}
+
+	for key, value := range req.Settings {
+		if err := validateSettingValue(key, value); err != nil {
+			return c.JSON(http.StatusBadRequest, map[string]string{
+				"error": err.Error(),
+			})
+		}
 	}
 
 	policySettings, err := selectPasswordPolicySettings(req.Settings)
@@ -349,6 +673,9 @@ func (h *SettingsHandler) UpdateSettings(c echo.Context) error {
 	}
 	for key, value := range req.Settings {
 		h.InvalidateCache(key)
+		if key == "log_level" {
+			ApplyLogLevel(value)
+		}
 		if key == "smb_enabled" {
 			if err := controlSambaContainer(value == "true"); err != nil {
 				fmt.Printf("Warning: Failed to control Samba container: %v\n", err)
@@ -414,6 +741,15 @@ func passwordPolicyAuditDetails(policy PasswordPolicy) map[string]interface{} {
 // GetTrashSettings returns trash-related settings for the stats API
 func (h *SettingsHandler) GetTrashRetentionDays() int {
 	return h.GetSettingInt("trash_retention_days", 30)
+}
+
+// GetAuditLogRetentionDays returns the audit log retention period in days.
+func (h *SettingsHandler) GetAuditLogRetentionDays() int {
+	days := GetSettingIntWithEnvFallback(h.db, "audit_log_retention_days", 365)
+	if days < 1 {
+		return 365
+	}
+	return days
 }
 
 // Global settings handler instance

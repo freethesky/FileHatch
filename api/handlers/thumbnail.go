@@ -5,8 +5,8 @@ import (
 	"context"
 	"fmt"
 	"image"
-	"image/jpeg"
 	_ "image/gif" // GIF decode support
+	"image/jpeg"
 	_ "image/png" // PNG decode support
 	"net/http"
 	"os"
@@ -67,13 +67,13 @@ type ThumbnailWorkerPool struct {
 
 // ThumbnailJob represents a thumbnail generation job
 type ThumbnailJob struct {
-	FilePath    string
-	CacheKey    string
-	Size        ThumbnailSize
-	IsVideo     bool
-	IsPDF       bool
-	ModTime     time.Time
-	ResultChan  chan ThumbnailResult
+	FilePath   string
+	CacheKey   string
+	Size       ThumbnailSize
+	IsVideo    bool
+	IsPDF      bool
+	ModTime    time.Time
+	ResultChan chan ThumbnailResult
 }
 
 // ThumbnailResult contains the result of thumbnail generation
@@ -825,6 +825,7 @@ func (h *Handler) ThumbnailStats(c echo.Context) error {
 		"enabled":     true,
 		"totalFiles":  files,
 		"totalSize":   size,
+		"maxSizeMB":   GetSettingIntWithEnvFallback(h.db, "thumbnail_cache_size_mb", 500),
 		"oldestEntry": oldest,
 	})
 }
