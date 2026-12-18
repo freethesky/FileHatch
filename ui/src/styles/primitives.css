@@ -17,7 +17,7 @@
   animation: fh-overlay-enter 0.2s var(--ease-out-expo);
 }
 
-:where(.fh-modal, .modal-content) {
+:where(.fh-modal, .modal-overlay > .modal-content) {
   position: relative;
   width: min(90vw, 520px);
   max-height: 85vh;
@@ -155,7 +155,7 @@
     padding: 0;
   }
 
-  :where(.fh-modal, .modal-content) {
+  :where(.fh-modal, .modal-overlay > .modal-content) {
     width: 100%;
     max-width: none;
     max-height: 90vh;

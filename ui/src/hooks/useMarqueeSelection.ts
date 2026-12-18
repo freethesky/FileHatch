@@ -30,7 +30,7 @@ export function useMarqueeSelection({
   })
 
   const handleMarqueeStart = useCallback((e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest('.file-row, .file-card, .multi-select-bar, .context-menu, .modal')) return
+    if ((e.target as HTMLElement).closest('.file-row, .file-card, .multi-select-bar, .workspace-toolbar, .context-menu, .modal')) return
     if (e.button !== 0) return
 
     const container = containerRef.current

@@ -5,8 +5,10 @@
   margin: auto var(--spacing-md) var(--spacing-md);
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: var(--spacing-sm);
   width: auto;
+  min-height: 56px;
   max-width: calc(100% - (var(--spacing-md) * 2));
   padding: var(--spacing-sm) var(--spacing-md);
   overflow-x: auto;

@@ -54,9 +54,10 @@ interface FileListProps {
   onNewFolderClick: () => void
   highlightedFilePath?: string | null
   onClearHighlight?: () => void
+  onDetailsPanelChange?: (open: boolean) => void
 }
 
-function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, highlightedFilePath, onClearHighlight }: FileListProps) {
+function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, highlightedFilePath, onClearHighlight, onDetailsPanelChange }: FileListProps) {
   const [sortBy, setSortBy] = useState<SortField>('name')
   const [sortOrder, setSortOrder] = useState<SortOrder>('asc')
   const [groupBy, setGroupBy] = useState<GroupBy>(() => {
@@ -87,6 +88,17 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
   const [selectedFile, setSelectedFile] = useState<FileInfo | null>(null)
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set())
   const [showDetailsPanel, setShowDetailsPanel] = useState(false)
+  const isDetailsPanelVisible = showDetailsPanel && !!selectedFile
+
+  useEffect(() => {
+    onDetailsPanelChange?.(isDetailsPanelVisible)
+  }, [isDetailsPanelVisible, onDetailsPanelChange])
+
+  useEffect(() => {
+    return () => {
+      onDetailsPanelChange?.(false)
+    }
+  }, [onDetailsPanelChange])
   const [folderStats, setFolderStats] = useState<FolderStats | null>(null)
   const [loadingStats, setLoadingStats] = useState(false)
   const [editingFile, setEditingFile] = useState<FileInfo | null>(null)
@@ -99,7 +111,7 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
   const { data: onlyOfficeStatus } = useQuery({
     queryKey: ['onlyoffice-status'],
     queryFn: checkOnlyOfficeStatus,
-    staleTime: Infinity, // Only fetch once per session
+    staleTime: 0, // Recheck the document server when returning from admin settings.
     gcTime: Infinity,
   })
   const onlyOfficeAvailable = onlyOfficeStatus?.available ?? false
@@ -1230,12 +1242,16 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
   }, [queryClient])
 
   // 링크 복사 핸들러 (VirtualizedFileTable용)
-  const handleCopyShareLink = useCallback((sharedFile: { linkToken?: string }) => {
+  const handleCopyShareLink = useCallback(async (sharedFile: { linkToken?: string }) => {
     if (sharedFile.linkToken) {
-      navigator.clipboard.writeText(`${window.location.origin}/s/${sharedFile.linkToken}`)
-      showSuccess('링크가 클립보드에 복사되었습니다')
+      try {
+        await navigator.clipboard.writeText(`${window.location.origin}/s/${sharedFile.linkToken}`)
+        showSuccess('링크가 클립보드에 복사되었습니다')
+      } catch {
+        showError('링크를 클립보드에 복사하지 못했습니다')
+      }
     }
-  }, [])
+  }, [showSuccess, showError])
 
   // 링크 삭제 핸들러 (VirtualizedFileTable용)
   const handleDeleteShareLink = useCallback(async (sharedFile: { linkId?: string }) => {
@@ -1470,19 +1486,19 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
   }, [clearSelection, closeContextMenu])
 
   const handleSelectedFileMore = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
-    if (!selectedSingleFile) return
+    if (!isSelectionResolved || !selectedDisplayFiles.length) return
 
     const rect = event.currentTarget.getBoundingClientRect()
     setContextMenu({
       type: 'file',
       x: rect.right,
       y: rect.top,
-      file: selectedSingleFile,
+      file: selectedDisplayFiles[0],
       selectedPaths: selectedDisplayFiles.map((file) => file.path),
     })
-  }, [selectedDisplayFiles, selectedSingleFile])
+  }, [selectedDisplayFiles, isSelectionResolved])
 
-  const selectedLinkShare = isLinkSharesView ? selectedFile as SharedFileInfo | null : null
+  const selectedLinkShare = isLinkSharesView ? selectedSingleFile as SharedFileInfo | undefined : undefined
 
   return (
     <div className="file-list-wrapper">
@@ -1550,7 +1566,16 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
         onDelete={handleBulkDelete}
         onCopyLink={typeof selectedLinkShare?.linkToken === 'string'
           ? () => handleCopyShareLink(selectedLinkShare)
-          : undefined}
+          : selectedSingleFile && !isWorkspaceReadonly ? () => setLinkShareTarget(selectedSingleFile) : undefined}
+        onDetails={selectedSingleFile && (() => {
+          setSelectedFile(selectedSingleFile)
+          setShowDetailsPanel(true)
+        })}
+        onMore={isSelectionResolved && selectedDisplayFiles.length > 0 ? handleSelectedFileMore : undefined}
+        fileTypeOptions={fileTypeOptions}
+        onlyOfficeAvailable={onlyOfficeAvailable}
+        rhwpEnabled={Boolean(rhwpSettings?.enabled)}
+        onNewFileSelect={handleNewFileSelect}
       />
 
       {isLoadingFiles && (
@@ -1714,9 +1739,9 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
     )}
 
     {/* File Details Panel - Rendered via Portal to details-sidebar-root in App.tsx */}
-    {document.getElementById('details-sidebar-root') && createPortal(
+    {isDetailsPanelVisible && document.getElementById('details-sidebar-root') && createPortal(
       <FileInfoPanel
-        selectedFile={showDetailsPanel ? selectedFile : null}
+        selectedFile={selectedFile}
         thumbnailUrl={thumbnailUrl}
         folderStats={folderStats}
         loadingStats={loadingStats}
@@ -1727,6 +1752,37 @@ function FileList({ currentPath, onNavigate, onUploadClick, onNewFolderClick, hi
         tagInput={tagInput}
         tagSuggestions={tagSuggestions}
         isSpecialShareView={isSpecialShareView}
+        canPreviewOrEdit={Boolean(
+          selectedFile && !selectedFile.isDir && (
+            (rhwpSettings?.enabled && isHwpSupported(selectedFile.extension)) ||
+            isEditableFile(selectedFile) ||
+            (onlyOfficeAvailable && isOnlyOfficeSupported(selectedFile.extension)) ||
+            isViewableFile(selectedFile) ||
+            isZipFile(selectedFile)
+          )
+        )}
+        previewActionLabel={
+          selectedFile && !selectedFile.isDir && (
+            (rhwpSettings?.enabled && isHwpSupported(selectedFile.extension)) ||
+            isEditableFile(selectedFile) ||
+            (onlyOfficeAvailable && isOnlyOfficeSupported(selectedFile.extension))
+          )
+            ? '미리보기 / 편집'
+            : '미리보기'
+        }
+        onOpenPreviewOrEdit={(file) => {
+          if (rhwpSettings?.enabled && isHwpSupported(file.extension)) {
+            setHwpViewingFile(file)
+          } else if (isEditableFile(file)) {
+            setEditingFile(file)
+          } else if (onlyOfficeAvailable && isOnlyOfficeSupported(file.extension)) {
+            handleOnlyOfficeEdit(file)
+          } else if (isViewableFile(file)) {
+            setViewingFile(file)
+          } else if (isZipFile(file)) {
+            setZipViewingFile(file)
+          }
+        }}
         onClose={() => setShowDetailsPanel(false)}
         onView={(file) => setViewingFile(file)}
         onDownload={(file) => downloadFileDirect(file.path)}

@@ -27,7 +27,7 @@ vi.mock('../ZipViewer', () => ({ default: () => null }))
 vi.mock('../OnlyOfficeEditor', () => ({ default: () => null }))
 vi.mock('../RhwpEditor', () => ({ default: () => null }))
 vi.mock('../ShareModal', () => ({ default: () => null }))
-vi.mock('../LinkShareModal', () => ({ default: () => null }))
+vi.mock('../LinkShareModal', () => ({ default: ({ itemPath }: { itemPath: string }) => <div role="dialog">{itemPath}</div> }))
 vi.mock('../FolderSelectModal', () => ({ default: () => null }))
 vi.mock('../ConflictModal', () => ({ default: () => null }))
 vi.mock('../ConfirmModal', () => ({ default: () => null }))
@@ -90,7 +90,7 @@ vi.mock('../../stores/notificationStore', () => ({
   useNotificationStore: (selector: (state: { triggerRefresh: () => void }) => unknown) => selector({ triggerRefresh: vi.fn() }),
 }))
 
-function renderFileList() {
+function renderFileList(currentPath = '/shared/팀') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -98,7 +98,7 @@ function renderFileList() {
   return render(
     <QueryClientProvider client={queryClient}>
       <FileList
-        currentPath="/shared/팀"
+        currentPath={currentPath}
         onNavigate={vi.fn()}
         onUploadClick={vi.fn()}
         onNewFolderClick={vi.fn()}
@@ -136,6 +136,18 @@ describe('FileList 선택 작업 연결', () => {
     const menu = await waitFor(() => screen.getByRole('menu'))
     expect(within(menu).queryByRole('button', { name: '이름 변경' })).not.toBeInTheDocument()
     expect(within(menu).queryByRole('button', { name: '삭제' })).not.toBeInTheDocument()
+  })
+
+  it('일반 파일의 도구 모음에서 링크 공유 창을 연다', async () => {
+    fetchFilesMock.mockResolvedValue({
+      path: '/home', total: 1, totalSize: 1024,
+      files: [{ name: '계약서.pdf', path: '/home/계약서.pdf', isDir: false, size: 1024, modTime: '2026-08-24T00:00:00Z' }],
+    })
+    renderFileList('/home')
+    const name = await screen.findByText('계약서.pdf')
+    fireEvent.click(name.closest('.file-row')!)
+    await userEvent.click(screen.getByRole('button', { name: '링크 복사' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('/home/계약서.pdf')
   })
 
   it('단일 선택한 폴더는 파일 직접 다운로드 대신 ZIP 다운로드 흐름을 사용한다', async () => {

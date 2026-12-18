@@ -1,3 +1,6 @@
+import { useEffect, useRef, useState } from 'react'
+import type { FileTypeOption } from '../../api/files'
+
 interface WorkspaceToolbarProps {
   selectedCount: number
   isReadonly: boolean
@@ -6,8 +9,15 @@ interface WorkspaceToolbarProps {
   onUpload: () => void
   onDelete: () => void
   onCopyLink?: () => void
-  onMore?: () => void
+  onDetails?: () => void
+  onMore?: (event: React.MouseEvent<HTMLButtonElement>) => void
+  fileTypeOptions?: FileTypeOption[]
+  onlyOfficeAvailable?: boolean
+  rhwpEnabled?: boolean
+  onNewFileSelect?: (type: string) => void
 }
+
+const OFFICE_TYPES = ['docx', 'xlsx', 'pptx']
 
 function WorkspaceToolbar({
   selectedCount,
@@ -18,19 +28,118 @@ function WorkspaceToolbar({
   onDelete,
   onCopyLink,
   onMore,
+  onDetails,
+  fileTypeOptions = [],
+  onlyOfficeAvailable = false,
+  rhwpEnabled = true,
+  onNewFileSelect,
 }: WorkspaceToolbarProps) {
+  const [createMenuOpen, setCreateMenuOpen] = useState(false)
+  const createWrapRef = useRef<HTMLDivElement>(null)
+
   const hasSelection = selectedCount > 0
   const mutationsDisabled = isReadonly
   const copyLinkDisabled = !hasSelection || !onCopyLink
   const moreDisabled = !onMore
 
+  const availableFileTypes = fileTypeOptions.filter((option) => {
+    if (!onlyOfficeAvailable && OFFICE_TYPES.includes(option.type)) return false
+    if (!rhwpEnabled && option.type === 'hwp') return false
+    return true
+  })
+  const hasCreateMenu = Boolean(onNewFileSelect && availableFileTypes.length > 0)
+
+  useEffect(() => {
+    if (!createMenuOpen) return
+    const handlePointerDown = (event: MouseEvent) => {
+      if (createWrapRef.current && !createWrapRef.current.contains(event.target as Node)) {
+        setCreateMenuOpen(false)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setCreateMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [createMenuOpen])
+
+  useEffect(() => {
+    if (mutationsDisabled && createMenuOpen) {
+      setCreateMenuOpen(false)
+    }
+  }, [mutationsDisabled, createMenuOpen])
+
+  const handlePrimaryCreateClick = () => {
+    if (hasCreateMenu) {
+      setCreateMenuOpen((open) => !open)
+    } else {
+      onNewFolder()
+    }
+  }
+
   return (
     <div className="workspace-toolbar" aria-label="파일 작업 도구 모음">
       <div className="workspace-toolbar-primary">
-        <button className="workspace-toolbar-primary-button" onClick={onNewFolder} disabled={mutationsDisabled}>
-          새로 만들기
-        </button>
-        <button className="workspace-toolbar-upload-button" onClick={onUpload} disabled={mutationsDisabled}>
+        <div className="workspace-toolbar-create-wrap" ref={createWrapRef}>
+          <button
+            type="button"
+            className="workspace-toolbar-primary-button"
+            onClick={handlePrimaryCreateClick}
+            disabled={mutationsDisabled}
+            aria-haspopup={hasCreateMenu ? 'menu' : undefined}
+            aria-expanded={hasCreateMenu ? createMenuOpen : undefined}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
+            <span>새로 만들기</span>
+          </button>
+          {hasCreateMenu && createMenuOpen && (
+            <div className="workspace-create-menu" role="menu" aria-label="새로 만들기 메뉴">
+              <button
+                type="button"
+                className="workspace-create-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setCreateMenuOpen(false)
+                  onNewFolder()
+                }}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M3 6h7l2 2h9v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Zm9 6v5m-2.5-2.5h5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span className="workspace-create-menu-label">새 폴더</span>
+              </button>
+              <div className="workspace-create-menu-divider" role="separator" />
+              {availableFileTypes.map((option) => (
+                <button
+                  key={option.type}
+                  type="button"
+                  className="workspace-create-menu-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setCreateMenuOpen(false)
+                    onNewFileSelect?.(option.type)
+                  }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M14 2v6h6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  <span className="workspace-create-menu-label">{option.name}</span>
+                  <span className="workspace-create-menu-ext">{option.extension}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <button type="button" className="workspace-toolbar-upload-button" onClick={onUpload} disabled={mutationsDisabled}>
           업로드
         </button>
       </div>
@@ -64,16 +173,13 @@ function WorkspaceToolbar({
         </button>
         <button
           className="workspace-toolbar-icon-button"
-          disabled
+          onClick={onDetails}
+          disabled={!onDetails}
           aria-label="상세 패널 열기"
-          title="상세 패널 기능은 다음 작업에서 제공됩니다."
-          aria-describedby="workspace-toolbar-details-unavailable"
+          title="선택 항목 상세 보기"
         >
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM9 5v14m3-9h4m-4 4h4" /></svg>
         </button>
-        <span id="workspace-toolbar-details-unavailable" className="workspace-toolbar-sr-only">
-          상세 패널 기능은 다음 작업에서 제공됩니다.
-        </span>
       </div>
     </div>
   )

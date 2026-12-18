@@ -53,6 +53,9 @@ interface FileInfoPanelProps {
   tagInput: string
   tagSuggestions: string[]
   isSpecialShareView: boolean
+  canPreviewOrEdit?: boolean
+  previewActionLabel?: string
+  onOpenPreviewOrEdit?: (file: FileInfo) => void
   onClose: () => void
   onView: (file: FileInfo) => void
   onDownload: (file: FileInfo) => void
@@ -81,6 +84,9 @@ function FileInfoPanel({
   tagInput,
   tagSuggestions,
   isSpecialShareView,
+  canPreviewOrEdit = false,
+  previewActionLabel = '미리보기 / 편집',
+  onOpenPreviewOrEdit,
   onClose,
   onView,
   onDownload,
@@ -309,6 +315,19 @@ function FileInfoPanel({
       )}
 
       <div className="details-actions">
+        {!selectedFile.isDir && canPreviewOrEdit && onOpenPreviewOrEdit && (
+          <button
+            type="button"
+            className="btn-detail-action primary"
+            onClick={() => onOpenPreviewOrEdit(selectedFile)}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M1 12S5 4 12 4S23 12 23 12S19 20 12 20S1 12 1 12Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2"/>
+            </svg>
+            {previewActionLabel}
+          </button>
+        )}
         {!selectedFile.isDir && (
           <button className="btn-detail-action" onClick={() => onDownload(selectedFile)}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none">

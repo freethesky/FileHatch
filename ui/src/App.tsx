@@ -49,9 +49,10 @@ interface SharedDriveWrapperProps {
   onNewFolderClick: () => void
   highlightedFilePath: string | null
   onClearHighlight: () => void
+  onDetailsPanelChange: (open: boolean) => void
 }
 
-function SharedDriveWrapper({ onNavigate, onUploadClick, onNewFolderClick, highlightedFilePath, onClearHighlight }: SharedDriveWrapperProps) {
+function SharedDriveWrapper({ onNavigate, onUploadClick, onNewFolderClick, highlightedFilePath, onClearHighlight, onDetailsPanelChange }: SharedDriveWrapperProps) {
   const { folderName, '*': subPath } = useParams()
   const currentPath = subPath ? `/shared/${folderName}/${subPath}` : `/shared/${folderName}`
 
@@ -63,6 +64,7 @@ function SharedDriveWrapper({ onNavigate, onUploadClick, onNewFolderClick, highl
       onNewFolderClick={onNewFolderClick}
       highlightedFilePath={highlightedFilePath}
       onClearHighlight={onClearHighlight}
+      onDetailsPanelChange={onDetailsPanelChange}
     />
   )
 }
@@ -74,9 +76,10 @@ interface ExternalStorageWrapperProps {
   onNewFolderClick: () => void
   highlightedFilePath: string | null
   onClearHighlight: () => void
+  onDetailsPanelChange: (open: boolean) => void
 }
 
-function ExternalStorageWrapper({ onNavigate, onUploadClick, onNewFolderClick, highlightedFilePath, onClearHighlight }: ExternalStorageWrapperProps) {
+function ExternalStorageWrapper({ onNavigate, onUploadClick, onNewFolderClick, highlightedFilePath, onClearHighlight, onDetailsPanelChange }: ExternalStorageWrapperProps) {
   const { mountPath, '*': subPath } = useParams()
   const currentPath = subPath ? `/external/${mountPath}/${subPath}` : `/external/${mountPath}`
 
@@ -88,6 +91,7 @@ function ExternalStorageWrapper({ onNavigate, onUploadClick, onNewFolderClick, h
       onNewFolderClick={onNewFolderClick}
       highlightedFilePath={highlightedFilePath}
       onClearHighlight={onClearHighlight}
+      onDetailsPanelChange={onDetailsPanelChange}
     />
   )
 }
@@ -99,9 +103,10 @@ interface FilesWrapperProps {
   onNewFolderClick: () => void
   highlightedFilePath: string | null
   onClearHighlight: () => void
+  onDetailsPanelChange: (open: boolean) => void
 }
 
-function FilesWrapper({ onNavigate, onUploadClick, onNewFolderClick, highlightedFilePath, onClearHighlight }: FilesWrapperProps) {
+function FilesWrapper({ onNavigate, onUploadClick, onNewFolderClick, highlightedFilePath, onClearHighlight, onDetailsPanelChange }: FilesWrapperProps) {
   const { '*': subPath } = useParams()
   // /files -> /home, /files/xxx -> /home/xxx
   const currentPath = subPath ? `/home/${subPath}` : '/home'
@@ -114,6 +119,7 @@ function FilesWrapper({ onNavigate, onUploadClick, onNewFolderClick, highlighted
       onNewFolderClick={onNewFolderClick}
       highlightedFilePath={highlightedFilePath}
       onClearHighlight={onClearHighlight}
+      onDetailsPanelChange={onDetailsPanelChange}
     />
   )
 }
@@ -135,6 +141,7 @@ function App() {
   const [isProfileOpen, setProfileOpen] = useState(false)
   const [highlightedFilePath, setHighlightedFilePath] = useState<string | null>(null)
   const [isMobileSidebarOpen, setMobileSidebarOpen] = useState(false)
+  const [isDetailsPanelOpen, setDetailsPanelOpen] = useState(false)
   const queryClient = useQueryClient()
   const { refreshProfile, refreshAuthToken, token, logout } = useAuthStore()
   const navigate = useNavigate()
@@ -145,6 +152,7 @@ function App() {
   const isTrashView = location.pathname === '/trash'
   const isUserWorkspace = !isAdminMode && !isTrashView
   const isFloatingShell = isUserWorkspace || isAdminMode || isTrashView
+  const showDetailsSidebar = !isAdminMode && !isTrashView && isDetailsPanelOpen
 
   // Get admin view from URL
   const getAdminView = (): AdminView => {
@@ -373,7 +381,7 @@ function App() {
           isWorkspace={isFloatingShell}
           onMenuClick={() => setMobileSidebarOpen(true)}
         />
-        <div className={`app-container ${isAdminMode || isTrashView ? 'no-details-panel' : ''} ${isFloatingShell ? 'workspace-surface' : ''}`}>
+        <div className={`app-container ${!showDetailsSidebar ? 'no-details-panel' : ''} ${isFloatingShell ? 'workspace-surface' : ''}`}>
           <Sidebar
             currentPath={currentPath}
             onNavigate={handleNavigate}
@@ -395,6 +403,7 @@ function App() {
                   onNewFolderClick={() => setFolderModalOpen(true)}
                   highlightedFilePath={highlightedFilePath}
                   onClearHighlight={() => setHighlightedFilePath(null)}
+                  onDetailsPanelChange={setDetailsPanelOpen}
                 />
               } />
               <Route path="/files" element={
@@ -404,6 +413,7 @@ function App() {
                   onNewFolderClick={() => setFolderModalOpen(true)}
                   highlightedFilePath={highlightedFilePath}
                   onClearHighlight={() => setHighlightedFilePath(null)}
+                  onDetailsPanelChange={setDetailsPanelOpen}
                 />
               } />
               <Route path="/files/*" element={
@@ -413,6 +423,7 @@ function App() {
                   onNewFolderClick={() => setFolderModalOpen(true)}
                   highlightedFilePath={highlightedFilePath}
                   onClearHighlight={() => setHighlightedFilePath(null)}
+                  onDetailsPanelChange={setDetailsPanelOpen}
                 />
               } />
               <Route path="/shared-with-me" element={
@@ -423,6 +434,7 @@ function App() {
                   onNewFolderClick={() => setFolderModalOpen(true)}
                   highlightedFilePath={highlightedFilePath}
                   onClearHighlight={() => setHighlightedFilePath(null)}
+                  onDetailsPanelChange={setDetailsPanelOpen}
                 />
               } />
               <Route path="/shared-by-me" element={
@@ -433,6 +445,7 @@ function App() {
                   onNewFolderClick={() => setFolderModalOpen(true)}
                   highlightedFilePath={highlightedFilePath}
                   onClearHighlight={() => setHighlightedFilePath(null)}
+                  onDetailsPanelChange={setDetailsPanelOpen}
                 />
               } />
               <Route path="/link-shares" element={
@@ -443,6 +456,7 @@ function App() {
                   onNewFolderClick={() => setFolderModalOpen(true)}
                   highlightedFilePath={highlightedFilePath}
                   onClearHighlight={() => setHighlightedFilePath(null)}
+                  onDetailsPanelChange={setDetailsPanelOpen}
                 />
               } />
               <Route path="/shared-drive/:folderName/*" element={
@@ -452,6 +466,7 @@ function App() {
                   onNewFolderClick={() => setFolderModalOpen(true)}
                   highlightedFilePath={highlightedFilePath}
                   onClearHighlight={() => setHighlightedFilePath(null)}
+                  onDetailsPanelChange={setDetailsPanelOpen}
                 />
               } />
               <Route path="/shared-drive/:folderName" element={
@@ -461,6 +476,7 @@ function App() {
                   onNewFolderClick={() => setFolderModalOpen(true)}
                   highlightedFilePath={highlightedFilePath}
                   onClearHighlight={() => setHighlightedFilePath(null)}
+                  onDetailsPanelChange={setDetailsPanelOpen}
                 />
               } />
               <Route path="/external/:mountPath/*" element={
@@ -470,6 +486,7 @@ function App() {
                   onNewFolderClick={() => setFolderModalOpen(true)}
                   highlightedFilePath={highlightedFilePath}
                   onClearHighlight={() => setHighlightedFilePath(null)}
+                  onDetailsPanelChange={setDetailsPanelOpen}
                 />
               } />
               <Route path="/external/:mountPath" element={
@@ -479,6 +496,7 @@ function App() {
                   onNewFolderClick={() => setFolderModalOpen(true)}
                   highlightedFilePath={highlightedFilePath}
                   onClearHighlight={() => setHighlightedFilePath(null)}
+                  onDetailsPanelChange={setDetailsPanelOpen}
                 />
               } />
               <Route path="/trash" element={
@@ -542,9 +560,14 @@ function App() {
             </Routes>
           </Suspense>
           </main>
-          {/* Portal target for FileDetailsPanel - only shown when not in admin/trash mode */}
+          {/* Portal target for FileDetailsPanel - only shown when details panel is open */}
           {!isAdminMode && !isTrashView && (
-            <aside id="details-sidebar-root" className="details-sidebar" aria-label="파일 상세" />
+            <aside
+              id="details-sidebar-root"
+              className="details-sidebar"
+              aria-label="파일 상세"
+              hidden={!isDetailsPanelOpen}
+            />
           )}
         </div>
 
