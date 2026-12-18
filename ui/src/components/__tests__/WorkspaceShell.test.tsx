@@ -102,7 +102,12 @@ describe('WorkspaceShell', () => {
       expect(screen.getByRole('banner')).toHaveClass('workspace-header')
       expect(screen.getByRole('navigation')).toBeInTheDocument()
       expect(screen.getByRole('main')).toHaveClass('workspace-main')
-      expect(screen.getByRole('complementary', { name: '파일 상세' })).toHaveClass('details-sidebar')
+      // 상세 패널 영역은 파일 상세를 열기 전까지 hidden 상태로 유지된다.
+      const detailsSidebar = document.getElementById('details-sidebar-root')
+      expect(detailsSidebar?.tagName).toBe('ASIDE')
+      expect(detailsSidebar).toHaveAttribute('aria-label', '파일 상세')
+      expect(detailsSidebar).toHaveClass('details-sidebar')
+      expect(detailsSidebar).toHaveAttribute('hidden')
       expect(document.querySelector('.app')).toHaveClass('app--user-workspace')
       expect(document.querySelector('.workspace-surface')).toBeInTheDocument()
     })
