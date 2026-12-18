@@ -17,6 +17,16 @@ services:
     container_name: fh-api
     image: "svrforum/filehatch-api:${IMAGE_TAG:-0.18.0}"
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # Samba가 사용자 소유(755/644)로 만든 홈·파일에 웹 업로드·편집·버전 복원과
+    # 공유 드라이브 그룹 권한 설정(chown)을 하려면 아래 권한이 필요합니다.
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
     extra_hosts:
       - "localhost:host-gateway"
     environment:
