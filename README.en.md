@@ -2,7 +2,7 @@
   <img src="./ui/public/banner.png" alt="FileHatch Banner" width="600">
 </p>
 
-# FileHatch
+# FileHatch 0.18.0
 
 **English** | [한국어](README.md)
 
@@ -27,6 +27,7 @@ FileHatch is a secure and feature-rich self-hosted cloud storage solution. It ca
 - **Document Editing**: OnlyOffice integration for in-browser Office document editing
 - **Team Collaboration**: Shared drives, file sharing, real-time notifications
 - **PWA Support**: Installable like a mobile/desktop app
+- **Workspace and admin center**: File views, trash and the admin center share the V5 layout. System and SSO settings use tabs.
 - **Fully Containerized**: Easy deployment with Docker Compose
 
 ---
@@ -51,6 +52,7 @@ FileHatch is a secure and feature-rich self-hosted cloud storage solution. It ca
 |------------|---------|---------|
 | React | 18.3 | UI framework |
 | TypeScript | 5.6 | Type safety |
+| React Router | 7 | Client-side routing |
 | Vite | 5.4 | Build tool |
 | Zustand | 5.0 | State management |
 | TanStack Query | 5.62 | Server state management |
@@ -123,6 +125,10 @@ FileHatch is a secure and feature-rich self-hosted cloud storage solution. It ca
   - Filename, tag, description search
   - Pagination support
   - Real-time local filtering
+
+### File versions and restore
+
+Open **Previous versions** in the file details panel to list and restore a revision. Local history defaults to 20 revisions per file, 30 days of retention, and 1024 MB per owner. A filesystem watcher captures SMB changes. Supported S3 operations retain revisions under a hidden bucket prefix. See the `FILE_VERSIONS_*` settings in `.env.example`.
 
 ### File Preview and Editing
 - **Preview Support**
@@ -308,99 +314,30 @@ FileHatch fully supports the WebDAV protocol, allowing file access from various 
 - Minimum 4GB RAM
 - Available ports: 3080 (web), 445/139 (SMB)
 
-### One-Line Install (Recommended)
+### Installation and startup
 
-Run on any server with Docker installed:
+Clone the repository for a fresh installation, or use your existing checkout.
 
-```bash
-mkdir -p filehatch && cd filehatch && \
-curl -fsSL https://raw.githubusercontent.com/svrforum/FileHatch/main/.env.example -o .env && \
-curl -fsSL https://raw.githubusercontent.com/svrforum/FileHatch/main/docker-compose.yml -o docker-compose.yml && \
-mkdir -p config && touch config/smb.conf && \
-sed -i "s/JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env && \
-sed -i "s/ENCRYPTION_KEY=.*/ENCRYPTION_KEY=$(openssl rand -hex 32)/" .env && \
-sed -i "s/DB_PASS=.*/DB_PASS=$(openssl rand -base64 16 | tr -d '=+/')/" .env && \
-docker compose up -d
-```
-
-For macOS (sed syntax differs):
-```bash
-mkdir -p filehatch && cd filehatch && \
-curl -fsSL https://raw.githubusercontent.com/svrforum/FileHatch/main/.env.example -o .env && \
-curl -fsSL https://raw.githubusercontent.com/svrforum/FileHatch/main/docker-compose.yml -o docker-compose.yml && \
-mkdir -p config && touch config/smb.conf && \
-sed -i '' "s/JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env && \
-sed -i '' "s/ENCRYPTION_KEY=.*/ENCRYPTION_KEY=$(openssl rand -hex 32)/" .env && \
-sed -i '' "s/DB_PASS=.*/DB_PASS=$(openssl rand -base64 16 | tr -d '=+/')/" .env && \
-docker compose up -d
-```
-
-Using wget:
-```bash
-mkdir -p filehatch && cd filehatch && \
-wget -q https://raw.githubusercontent.com/svrforum/FileHatch/main/.env.example -O .env && \
-wget -q https://raw.githubusercontent.com/svrforum/FileHatch/main/docker-compose.yml -O docker-compose.yml && \
-mkdir -p config && touch config/smb.conf && \
-sed -i "s/JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env && \
-sed -i "s/ENCRYPTION_KEY=.*/ENCRYPTION_KEY=$(openssl rand -hex 32)/" .env && \
-sed -i "s/DB_PASS=.*/DB_PASS=$(openssl rand -base64 16 | tr -d '=+/')/" .env && \
-docker compose up -d
-```
-
-### Step-by-Step Install
-
-```bash
-# 1. Create directory
-mkdir -p filehatch && cd filehatch
-
-# 2. Download config files
-curl -fsSL https://raw.githubusercontent.com/svrforum/FileHatch/main/.env.example -o .env
-curl -fsSL https://raw.githubusercontent.com/svrforum/FileHatch/main/docker-compose.yml -o docker-compose.yml
-
-# 3. Create config directory and SMB config file
-mkdir -p config && touch config/smb.conf
-
-# 4. Generate security keys (IMPORTANT!)
-sed -i "s/JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env
-sed -i "s/ENCRYPTION_KEY=.*/ENCRYPTION_KEY=$(openssl rand -hex 32)/" .env
-sed -i "s/DB_PASS=.*/DB_PASS=$(openssl rand -base64 16 | tr -d '=+/')/" .env
-
-# 5. Start services
-docker compose up -d
-
-# 6. Check status
-docker compose ps
-```
-
-### Source Install (Development)
-
-```bash
-# Clone repository
+```sh
 git clone https://github.com/svrforum/FileHatch.git
 cd FileHatch
-
-# Run auto setup script (environment config, security key generation, build, start)
-./scripts/setup.sh
 ```
 
-Or manual installation:
+For a fresh install, copy `.env.example` to `.env`. Keep your existing environment file and encryption keys when upgrading. For deployment, set `DB_USER`, `DB_NAME`, `DB_PASS`, and an `INITIAL_ADMIN_PASSWORD` of at least 12 bytes. Set the JWT and encryption keys individually as described in the example file.
 
-```bash
-# Set environment variables
-cp .env.example .env
-# Edit .env file to set JWT_SECRET, ENCRYPTION_KEY, etc.
+To run published images:
 
-# Build and start all services
-docker compose up -d --build
-
-# Check status
-docker compose ps
-
-# Check logs
-docker compose logs -f
+```sh
+docker compose -f docker-compose.yml config --quiet
+docker compose -f docker-compose.yml up -d
 ```
 
-> **Note**: Database migrations run automatically when the API server starts.
+The deployment Compose file defaults to image tag **0.18.0** for the API, UI and Samba. Set `IMAGE_TAG` to select another published version. To build the current checkout locally:
+
+```sh
+docker compose -f docker-compose-dev.yaml config --quiet
+docker compose -f docker-compose-dev.yaml up -d --build
+```
 
 ### Using a Reverse Proxy (NPM, Nginx, etc.)
 
@@ -417,7 +354,9 @@ CORS_ALLOWED_ORIGINS=https://your-domain.com
 ALLOWED_ORIGINS=https://your-domain.com
 ```
 
-> 📖 **Detailed Guide**: [Reverse Proxy Setup Guide](./docs/REVERSE_PROXY_SETUP.md)
+### Runtime settings in the admin center
+
+Open **Admin Center → System Settings** at `/fhadmin/settings`. Saved database values take precedence over environment defaults. Settings include audit retention, thumbnail cache size, document server addresses, public URL, CORS and WebSocket origins, log level and SMB workgroup.
 
 ### Access Information
 
@@ -432,7 +371,7 @@ ALLOWED_ORIGINS=https://your-domain.com
 
 ```
 Username: admin
-Password: admin1234
+Password: value of INITIAL_ADMIN_PASSWORD in .env (deployment configuration)
 ```
 
 > **First Login**: On first login with the default admin account, you will be prompted to change your username and password through the initial setup screen. This is a mandatory step for security.
@@ -454,6 +393,20 @@ FileHatch uses Docker Compose profiles to enable optional features.
 | `docker compose --profile sso up -d` | Basic + Keycloak | SSO authentication |
 | `docker compose --profile office --profile sso up -d` | All services | Full features |
 
+### Optional service overlays
+
+| Feature | Additional Compose file | Default access |
+|---|---|---|
+| Elasticsearch file search | `docker-compose-search.yaml` | File search UI, with filesystem fallback when the index is unavailable |
+| Prometheus and Grafana | `docker-compose-monitoring.yaml` | Grafana at `http://127.0.0.1:3300` |
+| Logstash, Elasticsearch and Kibana | `docker-compose-logging.yaml` | Kibana at `http://127.0.0.1:5601` |
+
+Set the credentials required by each selected overlay first. See the [operations guide](ops/observability/README.md) for variable names and retention settings. For example, to run the local source with indexed search:
+
+```sh
+docker compose -f docker-compose-dev.yaml -f docker-compose-search.yaml up -d --build
+```
+
 ### Service Ports
 
 | Service | Port | Protocol | Description |
@@ -474,8 +427,6 @@ FileHatch uses Docker Compose profiles to enable optional features.
 
 Edit Office documents (Word, Excel, PowerPoint) directly in the browser.
 
-> **Detailed Guide**: [OnlyOffice Setup Guide](./docs/ONLYOFFICE_SETUP.md)
-
 ```bash
 # Start with OnlyOffice
 docker compose --profile office up -d
@@ -489,11 +440,19 @@ OnlyOffice settings:
 - External URL: `http://serverIP:8088`
 - For external access, set `ONLYOFFICE_PUBLIC_URL` in `.env`
 
+For an external OnlyOffice server, set these three addresses in **Admin Center → System Settings**:
+
+| Address | Used by | Environment fallback |
+|---|---|---|
+| Public document server URL | Browser loads the editor | `ONLYOFFICE_PUBLIC_URL` |
+| Document server URL reachable by FileHatch | API checks health and retrieves edited files | `ONLYOFFICE_INTERNAL_URL` |
+| FileHatch base URL reachable by OnlyOffice | Document downloads and save callbacks, including editable shares | `API_INTERNAL_URL` |
+
+Use a trusted document server configured for this integration's unsigned document configuration (Document Server JWT disabled). Use HTTPS for the browser-facing editor on an HTTPS FileHatch site. Enter the FileHatch base URL without a trailing `/api`. The local `office` profile is optional with an external server. Clear a field to restore its environment fallback. After saving, open a test document, edit it, save, and reopen it to verify the round trip.
+
 ### SSO (Keycloak) Integration (Optional)
 
 Set up OIDC-based Single Sign-On.
-
-> **Detailed Guide**: [SSO Setup Guide](./docs/SSO_SETUP.md)
 
 ```bash
 # 1. Start with SSO profile
@@ -509,11 +468,11 @@ docker compose logs -f keycloak
 
 Keycloak admin console: http://localhost:8180/auth
 - Username: `admin`
-- Password: `admin123` (changeable in `.env`)
+- Password: `KEYCLOAK_ADMIN_PASSWORD` (changeable in `.env`)
 
 > **Warning**: Make sure to change `KEYCLOAK_ADMIN_PASSWORD` in production.
 
-### Enable All Features
+### Run Office and SSO together
 
 ```bash
 # Use both OnlyOffice + Keycloak
@@ -545,7 +504,7 @@ docker compose down
 docker compose down -v
 
 # Rebuild images
-docker compose build --no-cache
+docker compose -f docker-compose-dev.yaml build --no-cache
 
 # Run API tests
 ./scripts/test-api.sh
@@ -565,7 +524,7 @@ docker compose build --no-cache
 | `DB_HOST` | db | PostgreSQL host |
 | `DB_PORT` | 5432 | PostgreSQL port |
 | `DB_USER` | fh_user | Database user |
-| `DB_PASS` | fh_password | Database password |
+| `DB_PASS` | Required for deployment | Database password |
 | `DB_NAME` | fh_main | Database name |
 | `VALKEY_HOST` | valkey | Valkey host |
 | `VALKEY_PORT` | 6379 | Valkey port |
@@ -693,6 +652,8 @@ FileHatch/
 | POST | `/api/files/compress` | Compress files/folders |
 | POST | `/api/files/extract` | Extract ZIP archive |
 | GET | `/api/zip/preview/*` | Preview ZIP file contents |
+| GET | `/api/file-versions?path=…` | List file revisions |
+| POST | `/api/file-versions/restore` | Restore a selected revision |
 
 ### Upload (TUS Protocol)
 
@@ -838,8 +799,8 @@ Make sure to change the following before production deployment:
 |----------|---------|-------------|-------------------|
 | `JWT_SECRET` | Dev default | JWT signing key (64+ chars recommended) | `openssl rand -hex 32` |
 | `ENCRYPTION_KEY` | Dev default | AES-256 encryption key | `openssl rand -hex 32` |
-| `DB_PASS` | `fh_password` | PostgreSQL password | `openssl rand -base64 24` |
-| `KEYCLOAK_ADMIN_PASSWORD` | `admin123` | Keycloak admin password | Set strong password |
+| `DB_PASS` | Required for deployment | PostgreSQL password | `openssl rand -base64 24` |
+| `KEYCLOAK_ADMIN_PASSWORD` | Set by operator | Keycloak admin password | Set strong password |
 
 > **Tip**: Running `./scripts/setup.sh` automatically generates secure values for JWT_SECRET, ENCRYPTION_KEY, and DB_PASS.
 
@@ -848,7 +809,7 @@ Make sure to change the following before production deployment:
 | Item | Default | Action |
 |------|---------|--------|
 | Username | `admin` | Recommended to create new admin account after first login |
-| Password | `admin1234` | **Must change immediately after first login** |
+| Password | `INITIAL_ADMIN_PASSWORD` | **Must change immediately after first login** |
 | Email | `admin@localhost` | Change to actual email |
 
 #### 3. Security Checklist
@@ -996,38 +957,20 @@ npm run test:run
 
 ```bash
 # Full build
-docker compose build
+docker compose -f docker-compose-dev.yaml build
 
 # Individual service build
-docker compose build api
-docker compose build ui
+docker compose -f docker-compose-dev.yaml build api
+docker compose -f docker-compose-dev.yaml build ui
 ```
 
 ---
 
 ## Roadmap
 
-See [IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md) for detailed development plans.
+The current source includes file version history, Elasticsearch search, Prometheus/Grafana monitoring, and ELK log aggregation. Swagger UI is served at `/swagger/index.html`, and Playwright scenarios are under `tests/e2e/`.
 
-### Short-term Plans
-- [ ] API documentation (OpenAPI/Swagger)
-- [ ] E2E tests
-- [ ] Performance monitoring (Prometheus/Grafana)
-- [ ] Log aggregation (ELK Stack)
-
-### Mid-term Plans
-- [ ] File versioning (history)
-- [ ] Advanced search (Elasticsearch)
-- [ ] Mobile optimization improvements
-- [ ] Offline sync
-
-### Long-term Plans
-- [ ] Mobile apps (iOS/Android)
-- [ ] File encryption (at rest)
-- [ ] Watermark feature
-- [ ] Desktop sync client
-
----
+Planned work includes expanding API documentation and E2E coverage, improving mobile web usability, offline sync, native mobile apps, encryption at rest, watermarks, and a desktop sync client.
 
 ## Contributing
 

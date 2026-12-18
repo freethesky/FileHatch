@@ -2,7 +2,7 @@
   <img src="./ui/public/banner.png" alt="FileHatch Banner" width="600">
 </p>
 
-# FileHatch
+# FileHatch 0.18.0
 
 [English](README.en.md) | **한국어**
 
@@ -27,6 +27,7 @@ FileHatch는 기업 환경에서 사용할 수 있는 안전하고 기능이 풍
 - **문서 편집**: OnlyOffice 통합으로 브라우저 내 Office 문서 편집
 - **팀 협업**: 공유 드라이브, 파일 공유, 실시간 알림
 - **PWA 지원**: 모바일/데스크톱 앱처럼 설치 가능
+- **V5 플로팅 워크스페이스 & 관리자 센터**: 사용자 파일 화면·휴지통·관리자 센터 공통 플로팅 셸, 1화면 고정 내부 스크롤, 탭 기반 시스템/SSO 설정
 - **완전 컨테이너화**: Docker Compose로 간편한 배포
 
 ---
@@ -51,6 +52,7 @@ FileHatch는 기업 환경에서 사용할 수 있는 안전하고 기능이 풍
 |------|------|------|
 | React | 18.3 | UI 프레임워크 |
 | TypeScript | 5.6 | 타입 안전성 |
+| React Router | 7 | 화면 라우팅 |
 | Vite | 5.4 | 빌드 도구 |
 | Zustand | 5.0 | 상태 관리 |
 | TanStack Query | 5.62 | 서버 상태 관리 |
@@ -123,6 +125,10 @@ FileHatch는 기업 환경에서 사용할 수 있는 안전하고 기능이 풍
   - 파일명, 태그, 설명 검색
   - 페이지네이션 지원
   - 실시간 로컬 필터링
+
+### 파일 버전과 복원
+
+파일 상세 패널의 **이전 버전**에서 이력을 조회하고 복원할 수 있습니다. 로컬 이력의 기본 보존 한도는 파일당 20개, 30일, 소유자당 1024 MB입니다. SMB 변경은 파일 감시기가 수집하며, 지원하는 S3 변경은 버킷 내 숨김 접두사에 보관합니다. 환경변수는 `.env.example`의 `FILE_VERSIONS_*` 항목을 참고하세요.
 
 ### 파일 미리보기 및 편집
 - **미리보기 지원**
@@ -308,96 +314,30 @@ FileHatch는 WebDAV 프로토콜을 완벽하게 지원하여 다양한 클라�
 - 최소 4GB RAM
 - 사용 가능한 포트: 3080 (웹), 445/139 (SMB)
 
-### 원라인 설치 (가장 쉬움)
+### 설치와 실행
 
-아래 명령어를 복사하여 서버에서 실행하세요:
+새 설치 디렉터리에서 저장소를 클론합니다. 이미 체크아웃했다면 해당 디렉터리를 사용합니다.
 
-```bash
-mkdir -p filehatch && cd filehatch && \
-curl -fsSL https://raw.githubusercontent.com/svrforum/FileHatch/main/.env.example -o .env && \
-curl -fsSL https://raw.githubusercontent.com/svrforum/FileHatch/main/docker-compose.yml -o docker-compose.yml && \
-mkdir -p config && touch config/smb.conf && \
-sed -i "s/JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env && \
-sed -i "s/ENCRYPTION_KEY=.*/ENCRYPTION_KEY=$(openssl rand -hex 32)/" .env && \
-sed -i "s/DB_PASS=.*/DB_PASS=$(openssl rand -base64 16 | tr -d '=+/')/" .env && \
-docker compose up -d && \
-echo "✅ FileHatch 설치 완료! http://localhost:3080 에서 접속하세요."
-```
-
-### 단계별 설치
-
-```bash
-# 1. 설치 디렉토리 생성
-mkdir -p filehatch && cd filehatch
-
-# 2. 설정 파일 다운로드
-curl -fsSL https://raw.githubusercontent.com/svrforum/FileHatch/main/.env.example -o .env
-curl -fsSL https://raw.githubusercontent.com/svrforum/FileHatch/main/docker-compose.yml -o docker-compose.yml
-
-# 3. config 디렉토리 및 SMB 설정 파일 생성
-mkdir -p config && touch config/smb.conf
-
-# 4. 보안 키 자동 생성 (중요!)
-sed -i "s/JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env
-sed -i "s/ENCRYPTION_KEY=.*/ENCRYPTION_KEY=$(openssl rand -hex 32)/" .env
-sed -i "s/DB_PASS=.*/DB_PASS=$(openssl rand -base64 16 | tr -d '=+/')/" .env
-
-# 5. 서비스 시작
-docker compose up -d
-
-# 6. 상태 확인
-docker compose ps
-
-# 7. 로그 확인
-docker compose logs -f
-```
-
-### wget 사용 시
-
-```bash
-mkdir -p filehatch && cd filehatch && \
-wget -q https://raw.githubusercontent.com/svrforum/FileHatch/main/.env.example -O .env && \
-wget -q https://raw.githubusercontent.com/svrforum/FileHatch/main/docker-compose.yml && \
-mkdir -p config && touch config/smb.conf && \
-sed -i "s/JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env && \
-sed -i "s/ENCRYPTION_KEY=.*/ENCRYPTION_KEY=$(openssl rand -hex 32)/" .env && \
-sed -i "s/DB_PASS=.*/DB_PASS=$(openssl rand -base64 16 | tr -d '=+/')/" .env && \
-docker compose up -d
-```
-
-### macOS에서 설치
-
-```bash
-mkdir -p filehatch && cd filehatch && \
-curl -fsSL https://raw.githubusercontent.com/svrforum/FileHatch/main/.env.example -o .env && \
-curl -fsSL https://raw.githubusercontent.com/svrforum/FileHatch/main/docker-compose.yml -o docker-compose.yml && \
-mkdir -p config && touch config/smb.conf && \
-sed -i '' "s/JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env && \
-sed -i '' "s/ENCRYPTION_KEY=.*/ENCRYPTION_KEY=$(openssl rand -hex 32)/" .env && \
-sed -i '' "s/DB_PASS=.*/DB_PASS=$(openssl rand -base64 16 | tr -d '=+/')/" .env && \
-docker compose up -d
-```
-
-### 소스에서 설치 (개발용)
-
-```bash
-# 저장소 클론
+```sh
 git clone https://github.com/svrforum/FileHatch.git
 cd FileHatch
-
-# 환경 변수 설정
-cp .env.example .env
-
-# 보안 키 생성
-sed -i "s/JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env
-sed -i "s/ENCRYPTION_KEY=.*/ENCRYPTION_KEY=$(openssl rand -hex 32)/" .env
-sed -i "s/DB_PASS=.*/DB_PASS=$(openssl rand -base64 16 | tr -d '=+/')/" .env
-
-# 모든 서비스 빌드 및 시작
-docker compose up -d --build
 ```
 
-> 💡 **참고**: 데이터베이스 마이그레이션은 API 서버 시작 시 자동으로 실행됩니다.
+새 설치에서는 `.env.example`을 `.env`로 복사합니다. 기존 설치는 현재 환경 파일과 암호화 키를 유지하세요. 배포용 `.env`에 `DB_USER`, `DB_NAME`, `DB_PASS`, `INITIAL_ADMIN_PASSWORD`(12바이트 이상)를 설정합니다. JWT 및 암호화 키는 예제 파일의 생성 지침에 따라 각각 설정합니다.
+
+배포 이미지로 실행할 때:
+
+```sh
+docker compose -f docker-compose.yml config --quiet
+docker compose -f docker-compose.yml up -d
+```
+
+배포 Compose는 API·UI·Samba에 기본 이미지 태그 **0.18.0**을 사용합니다. 다른 배포 버전은 `IMAGE_TAG`로 지정하세요. 현재 체크아웃을 로컬에서 빌드하려면 다음 명령을 사용합니다.
+
+```sh
+docker compose -f docker-compose-dev.yaml config --quiet
+docker compose -f docker-compose-dev.yaml up -d --build
+```
 
 ### 리버스 프록시 사용 시 (NPM, Nginx 등)
 
@@ -416,6 +356,23 @@ ALLOWED_ORIGINS=https://your-domain.com
 
 > 📖 **상세 가이드**: [리버스 프록시 설정 가이드](obsidian://open?vault=%EA%B0%9C%EB%B0%9C%EC%9A%A9&file=FileHatch%2Fdocs%2FREVERSE_PROXY_SETUP.md)
 
+### 관리자 페이지 런타임 설정 (DB 우선 / `.env` 폴백)
+
+아래 운영 설정은 `.env`뿐 아니라 **관리자 센터 → 시스템 설정(`/fhadmin/settings`)**의 각 탭에서도 직접 수정할 수 있으며, 저장된 DB 값이 환경변수보다 우선 적용됩니다.
+
+| 탭 | 항목 | 대응 환경변수 | 비고 |
+|---|---|---|---|
+| 인증 및 비밀번호 | 감사 로그 보관 기간 (일) | `AUDIT_LOG_RETENTION_DAYS` | 1~3650일, 백그라운드 정리 반영 |
+| 파일 및 저장소 | 썸네일 캐시 크기 (MB) | `THUMBNAIL_CACHE_SIZE_MB` | 50~10240 MB |
+| 파일 및 저장소 | OnlyOffice 외부 접속 URL | `ONLYOFFICE_PUBLIC_URL` | 즉시 반영 |
+| 파일 및 저장소 | API에서 접근할 문서 서버 URL | `ONLYOFFICE_INTERNAL_URL` | 상태 확인·저장 파일 수신 |
+| 파일 및 저장소 | 문서 서버에서 접근할 FileHatch URL | `API_INTERNAL_URL` | 다운로드·저장 콜백 |
+| 웹 보안 | 외부 접속 URL | `EXTERNAL_URL` | SSO·공유 링크 생성 반영 |
+| 웹 보안 | CORS 허용 오리진 | `CORS_ALLOWED_ORIGINS` | 동적 CORS 미들웨어 반영 |
+| 웹 보안 | WebSocket 허용 오리진 | `ALLOWED_ORIGINS` | 즉시 반영 |
+| 웹 보안 | 로그 레벨 (`debug`/`info`/`warn`/`error`) | `LOG_LEVEL` | 저장 즉시 로거 반영 |
+| 네트워크 공유 | SMB 워크그룹 | `SMB_WORKGROUP` | Samba 재시작 필요 |
+
 ### 접속 정보
 
 | 프로토콜 | URL | 설명 |
@@ -429,7 +386,7 @@ ALLOWED_ORIGINS=https://your-domain.com
 
 ```
 사용자명: admin
-비밀번호: admin1234
+비밀번호: .env의 INITIAL_ADMIN_PASSWORD 값 (배포 구성)
 ```
 
 > 🔐 **초기 설정**: 첫 로그인 시 관리자 계정의 사용자명과 비밀번호를 변경하는 **초기 설정 화면**이 표시됩니다. 이 과정을 완료해야 시스템을 사용할 수 있습니다.
@@ -448,6 +405,20 @@ FileHatch는 Docker Compose 프로필을 사용하여 선택적 기능을 활성
 | `docker compose --profile office up -d` | 기본 + OnlyOffice | 문서 편집 기능 |
 | `docker compose --profile sso up -d` | 기본 + Keycloak | SSO 인증 |
 | `docker compose --profile office --profile sso up -d` | 모든 서비스 | 전체 기능 |
+
+### 선택 서비스 오버레이
+
+| 기능 | 추가할 Compose 파일 | 기본 접속 |
+|---|---|---|
+| Elasticsearch 파일 검색 | `docker-compose-search.yaml` | 파일 검색 UI. 색인 장애 시 기본 파일 검색 사용 |
+| Prometheus·Grafana | `docker-compose-monitoring.yaml` | Grafana `http://127.0.0.1:3300` |
+| Logstash·Elasticsearch·Kibana | `docker-compose-logging.yaml` | Kibana `http://127.0.0.1:5601` |
+
+필요한 오버레이의 인증 변수를 먼저 설정하세요. 필수 변수와 보존 정책은 [관측 서비스 가이드](ops/observability/README.md)에 있습니다. 예를 들어 로컬 소스와 검색 서비스를 함께 실행합니다.
+
+```sh
+docker compose -f docker-compose-dev.yaml -f docker-compose-search.yaml up -d --build
+```
 
 ### 서비스별 포트
 
@@ -479,7 +450,15 @@ docker compose --profile office up -d
 docker compose logs onlyoffice
 ```
 
-OnlyOffice 설정:
+외부 OnlyOffice를 연결하려면 관리자 **시스템 설정**에서 다음 세 주소를 저장합니다.
+
+- **OnlyOffice 외부 접속 URL**에는 브라우저에서 열 수 있는 문서 서버 주소를 입력합니다.
+- **FileHatch에서 접속할 OnlyOffice URL**에는 API에서 같은 문서 서버에 접속할 주소를 입력합니다. 양쪽에서 같은 도메인에 접속할 수 있으면 앞의 주소를 그대로 사용합니다.
+- **OnlyOffice에서 접속할 FileHatch URL**에는 문서 서버가 접근할 FileHatch 기본 주소를 입력합니다. 일반 문서와 편집 공유의 다운로드·저장 콜백에 사용되므로 끝에 `/api`를 붙이지 않습니다.
+
+외부 구성에는 로컬 `office` 프로필이 필요하지 않습니다. 신뢰하는 문서 서버를 사용하세요. 현재 연동은 Document Server의 JWT 서명이 꺼진 구성을 지원합니다. HTTPS로 서비스하는 FileHatch에는 HTTPS 문서 서버를 연결하세요. 저장 후 문서 목록을 다시 열고 테스트 문서 편집·저장 후 다시 열어 반영 여부를 확인하세요. 주소를 비워 저장하면 해당 환경변수 설정으로 복귀합니다.
+
+Docker 프로필 설정:
 - 내부 URL: `http://onlyoffice` (Docker 네트워크)
 - 외부 URL: `http://서버IP:8088`
 - 외부 접근이 필요한 경우 `.env`에 `ONLYOFFICE_PUBLIC_URL` 설정
@@ -504,11 +483,11 @@ docker compose logs -f keycloak
 
 Keycloak 관리 콘솔: http://localhost:8180/auth
 - 사용자명: `admin`
-- 비밀번호: `admin123` (`.env`에서 변경 가능)
+- 비밀번호: `KEYCLOAK_ADMIN_PASSWORD` (`.env`에서 변경 가능)
 
 > ⚠️ **주의**: 프로덕션에서는 `KEYCLOAK_ADMIN_PASSWORD`를 반드시 변경하세요.
 
-### 모든 기능 활성화
+### Office와 SSO 함께 실행
 
 ```bash
 # OnlyOffice + Keycloak 모두 사용
@@ -540,7 +519,7 @@ docker compose down
 docker compose down -v
 
 # 이미지 재빌드
-docker compose build --no-cache
+docker compose -f docker-compose-dev.yaml build --no-cache
 
 # API 테스트 실행
 ./scripts/test-api.sh
@@ -560,7 +539,7 @@ docker compose build --no-cache
 | `DB_HOST` | db | PostgreSQL 호스트 |
 | `DB_PORT` | 5432 | PostgreSQL 포트 |
 | `DB_USER` | fh_user | 데이터베이스 사용자 |
-| `DB_PASS` | fh_password | 데이터베이스 비밀번호 |
+| `DB_PASS` | 배포 시 필수 | 데이터베이스 비밀번호 |
 | `DB_NAME` | fh_main | 데이터베이스 이름 |
 | `VALKEY_HOST` | valkey | Valkey 호스트 |
 | `VALKEY_PORT` | 6379 | Valkey 포트 |
@@ -688,6 +667,8 @@ FileHatch/
 | POST | `/api/files/compress` | 파일/폴더 압축 |
 | POST | `/api/files/extract` | ZIP 압축 해제 |
 | GET | `/api/zip/preview/*` | ZIP 파일 내용 미리보기 |
+| GET | `/api/file-versions?path=…` | 이전 버전 목록 |
+| POST | `/api/file-versions/restore` | 선택한 버전 복원 |
 
 ### 업로드 (TUS 프로토콜)
 
@@ -833,8 +814,8 @@ FileHatch/
 |------|--------|------|----------|
 | `JWT_SECRET` | 개발용 기본값 | JWT 서명 키 (64자 이상 권장) | `openssl rand -hex 32` |
 | `ENCRYPTION_KEY` | 개발용 기본값 | AES-256 암호화 키 | `openssl rand -hex 32` |
-| `DB_PASS` | `fh_password` | PostgreSQL 비밀번호 | `openssl rand -base64 24` |
-| `KEYCLOAK_ADMIN_PASSWORD` | `admin123` | Keycloak 관리자 비밀번호 | 강력한 비밀번호 설정 |
+| `DB_PASS` | 배포 시 필수 | PostgreSQL 비밀번호 | `openssl rand -base64 24` |
+| `KEYCLOAK_ADMIN_PASSWORD` | 운영자 설정 | Keycloak 관리자 비밀번호 | 강력한 비밀번호 설정 |
 
 > 💡 **팁**: `./scripts/setup.sh` 실행 시 JWT_SECRET, ENCRYPTION_KEY, DB_PASS가 자동으로 안전한 값으로 생성됩니다.
 
@@ -843,7 +824,7 @@ FileHatch/
 | 항목 | 기본값 | 조치 |
 |------|--------|------|
 | 사용자명 | `admin` | 첫 로그인 후 새 관리자 계정 생성 권장 |
-| 비밀번호 | `admin1234` | **첫 로그인 후 즉시 변경 필수** |
+| 비밀번호 | `INITIAL_ADMIN_PASSWORD` | **첫 로그인 후 즉시 변경 필수** |
 | 이메일 | `admin@localhost` | 실제 이메일로 변경 |
 
 #### 3. 보안 체크리스트
@@ -991,38 +972,20 @@ npm run test:run
 
 ```bash
 # 전체 빌드
-docker compose build
+docker compose -f docker-compose-dev.yaml build
 
 # 개별 서비스 빌드
-docker compose build api
-docker compose build ui
+docker compose -f docker-compose-dev.yaml build api
+docker compose -f docker-compose-dev.yaml build ui
 ```
 
 ---
 
 ## 로드맵
 
-자세한 개발 계획은 [IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md)를 참조하세요.
+현재 소스에는 파일 버전 관리, Elasticsearch 검색, Prometheus/Grafana 모니터링, ELK 로그 집계가 구현돼 있습니다. Swagger UI는 `/swagger/index.html`에서 열 수 있고 Playwright 시나리오는 `tests/e2e/`에 있습니다.
 
-### 단기 계획
-- [ ] API 문서화 (OpenAPI/Swagger)
-- [ ] E2E 테스트 추가
-- [ ] 성능 모니터링 (Prometheus/Grafana)
-- [ ] 로그 집계 (ELK Stack)
-
-### 중기 계획
-- [ ] 파일 버전 관리 (히스토리)
-- [ ] 고급 검색 (Elasticsearch)
-- [ ] 모바일 최적화 개선
-- [ ] 오프라인 동기화
-
-### 장기 계획
-- [ ] 모바일 앱 (iOS/Android)
-- [ ] 파일 암호화 (at rest)
-- [ ] 워터마크 기능
-- [ ] 데스크톱 동기화 클라이언트
-
----
+향후 개선 항목은 API 문서·E2E 범위 확대, 모바일 웹 최적화, 오프라인 동기화, 네이티브 모바일 앱, 저장 파일 암호화, 워터마크, 데스크톱 동기화 클라이언트입니다.
 
 ## 기여
 
@@ -1033,14 +996,6 @@ docker compose build ui
 3. Commit your changes (`git commit -m 'Add some amazing feature'`)
 4. Push to the branch (`git push origin feature/amazing-feature`)
 5. Open a Pull Request
-
----
-
-## ☕ 후원
-
-FileHatch가 유용하셨다면, 프로젝트를 후원해주세요!
-
-<a href="https://buymeacoffee.com/svrforum" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="50"></a>
 
 ---
 
