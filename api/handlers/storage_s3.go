@@ -35,6 +35,9 @@ type S3Backend struct {
 	client *s3.Client
 	bucket string
 	prefix string // prefix without trailing slash
+	// versions controls preservation of overwritten/deleted objects under
+	// <prefix>/.filehatch-versions/ (see file_versions_s3.go).
+	versions s3VersionConfig
 }
 
 // NewS3Backend creates a new S3Backend from configuration
@@ -65,14 +68,16 @@ func NewS3Backend(cfg S3Config) (*S3Backend, error) {
 	prefix := strings.TrimSuffix(cfg.Prefix, "/")
 
 	return &S3Backend{
-		client: client,
-		bucket: cfg.Bucket,
-		prefix: prefix,
+		client:   client,
+		bucket:   cfg.Bucket,
+		prefix:   prefix,
+		versions: loadS3VersionConfigFromEnv(),
 	}, nil
 }
 
-// key converts a relative path to an S3 object key
-func (b *S3Backend) key(relPath string) string {
+// rawKey converts a relative path to an S3 object key without validation.
+// Only the version helpers use it directly; user-facing methods use key().
+func (b *S3Backend) rawKey(relPath string) string {
 	relPath = strings.TrimPrefix(relPath, "/")
 	if b.prefix != "" {
 		if relPath == "" {
@@ -86,6 +91,16 @@ func (b *S3Backend) key(relPath string) string {
 	return relPath
 }
 
+// key converts a user relative path to an S3 object key and rejects paths
+// inside the reserved version area (<prefix>/.filehatch-versions/), so
+// uploads, mkdir, rename targets, reads and deletes can never touch it.
+func (b *S3Backend) key(relPath string) (string, error) {
+	if isS3ReservedRelPath(relPath) {
+		return "", fmt.Errorf("%w: %s", errS3ReservedPath, relPath)
+	}
+	return b.rawKey(relPath), nil
+}
+
 // Type returns "s3"
 func (b *S3Backend) Type() string { return "s3" }
 
@@ -94,7 +109,10 @@ func (b *S3Backend) IsLocal() bool { return false }
 
 // Stat returns info about an object or "directory"
 func (b *S3Backend) Stat(ctx context.Context, relPath string) (*StorageFileInfo, error) {
-	key := b.key(relPath)
+	key, err := b.key(relPath)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s", ErrStorageNotFound, relPath)
+	}
 
 	// Try HeadObject first (for files)
 	if key != "" && !strings.HasSuffix(key, "/") {
@@ -127,17 +145,12 @@ func (b *S3Backend) Stat(ctx context.Context, relPath string) (*StorageFileInfo,
 		dirKey += "/"
 	}
 
-	out, err := b.client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
-		Bucket:    aws.String(b.bucket),
-		Prefix:    aws.String(dirKey),
-		MaxKeys:   aws.Int32(1),
-		Delimiter: aws.String("/"),
-	})
+	visible, err := b.hasVisibleChildren(ctx, dirKey)
 	if err != nil {
 		return nil, fmt.Errorf("failed to stat path: %w", err)
 	}
 
-	if len(out.Contents) > 0 || len(out.CommonPrefixes) > 0 {
+	if visible {
 		name := path.Base(relPath)
 		if name == "" || name == "." {
 			name = path.Base(b.prefix)
@@ -161,7 +174,10 @@ func (b *S3Backend) List(ctx context.Context, relPath string) ([]StorageDirEntry
 
 // ReadDir returns directory entries at the given path
 func (b *S3Backend) ReadDir(ctx context.Context, relPath string) ([]StorageDirEntry, error) {
-	prefix := b.key(relPath)
+	prefix, err := b.key(relPath)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s", ErrStorageNotFound, relPath)
+	}
 	if prefix != "" && !strings.HasSuffix(prefix, "/") {
 		prefix += "/"
 	}
@@ -182,7 +198,7 @@ func (b *S3Backend) ReadDir(ctx context.Context, relPath string) ([]StorageDirEn
 		// Directories (common prefixes)
 		for _, cp := range page.CommonPrefixes {
 			name := strings.TrimSuffix(strings.TrimPrefix(*cp.Prefix, prefix), "/")
-			if name == "" {
+			if name == "" || b.isVersionKey(*cp.Prefix) {
 				continue
 			}
 			entries = append(entries, StorageDirEntry{
@@ -201,8 +217,8 @@ func (b *S3Backend) ReadDir(ctx context.Context, relPath string) ([]StorageDirEn
 		// Files
 		for _, obj := range page.Contents {
 			name := strings.TrimPrefix(*obj.Key, prefix)
-			if name == "" || strings.HasSuffix(name, "/") {
-				continue // skip "directory marker" objects
+			if name == "" || strings.HasSuffix(name, "/") || b.isVersionKey(*obj.Key) {
+				continue // skip "directory marker" objects and the version area
 			}
 			modTime := time.Time{}
 			if obj.LastModified != nil {
@@ -231,7 +247,10 @@ func (b *S3Backend) ReadDir(ctx context.Context, relPath string) ([]StorageDirEn
 
 // ReadFile opens an S3 object for reading
 func (b *S3Backend) ReadFile(ctx context.Context, relPath string) (io.ReadCloser, *StorageFileInfo, error) {
-	key := b.key(relPath)
+	key, err := b.key(relPath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %s", ErrStorageNotFound, relPath)
+	}
 	out, err := b.client.GetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(b.bucket),
 		Key:    aws.String(key),
@@ -264,9 +283,26 @@ func (b *S3Backend) ReadFile(ctx context.Context, relPath string) (io.ReadCloser
 	return out.Body, info, nil
 }
 
-// WriteFile uploads content to S3
-func (b *S3Backend) WriteFile(ctx context.Context, relPath string, reader io.Reader, size int64) error {
-	key := b.key(relPath)
+// WriteFile uploads content to S3. When S3 file versions are enabled, an
+// existing object is first preserved by server-side copy; if that copy fails
+// the write is refused (same rule as local versions), and if the write fails
+// the new version is removed again.
+func (b *S3Backend) WriteFile(ctx context.Context, relPath string, reader io.Reader, size int64) (retErr error) {
+	key, err := b.key(relPath)
+	if err != nil {
+		return err
+	}
+	rollback, err := b.preserveVersion(ctx, key)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if retErr != nil {
+			rollback()
+			return
+		}
+		b.pruneVersionsForKey(ctx, key)
+	}()
 
 	// For small files or unknown size, use PutObject
 	// For large files (>100MB), use multipart upload
@@ -309,8 +345,7 @@ func (b *S3Backend) WriteFile(ctx context.Context, relPath string, reader io.Rea
 		input.ContentLength = aws.Int64(size)
 	}
 
-	_, err := b.client.PutObject(ctx, input)
-	if err != nil {
+	if _, err := b.client.PutObject(ctx, input); err != nil {
 		return fmt.Errorf("failed to put object: %w", err)
 	}
 	return nil
@@ -384,22 +419,39 @@ func (b *S3Backend) multipartUpload(ctx context.Context, key string, reader io.R
 	return nil
 }
 
-// Delete removes a single object
+// Delete removes a single object. This is the user delete path
+// (DELETE /api/files on external storage), so an existing object is first
+// preserved as a version. Rename/Move use Copy + DeleteAll and folder deletes
+// use DeleteAll; those never create versions.
 func (b *S3Backend) Delete(ctx context.Context, relPath string) error {
-	key := b.key(relPath)
-	_, err := b.client.DeleteObject(ctx, &s3.DeleteObjectInput{
+	key, err := b.key(relPath)
+	if err != nil {
+		return err
+	}
+	rollback, err := b.preserveVersion(ctx, key)
+	if err != nil {
+		return err
+	}
+	_, err = b.client.DeleteObject(ctx, &s3.DeleteObjectInput{
 		Bucket: aws.String(b.bucket),
 		Key:    aws.String(key),
 	})
 	if err != nil {
+		rollback()
 		return fmt.Errorf("failed to delete object: %w", err)
 	}
+	b.pruneVersionsForKey(ctx, key)
 	return nil
 }
 
-// DeleteAll removes all objects under a prefix (recursive delete)
+// DeleteAll removes all objects under a prefix (recursive delete). It never
+// creates versions (folder delete, trash move, rename source cleanup) and
+// never deletes the version area, even when called on the storage root.
 func (b *S3Backend) DeleteAll(ctx context.Context, relPath string) error {
-	prefix := b.key(relPath)
+	prefix, err := b.key(relPath)
+	if err != nil {
+		return err
+	}
 	if !strings.HasSuffix(prefix, "/") {
 		// Try deleting the exact key (could be a file or directory marker)
 		_, _ = b.client.DeleteObject(ctx, &s3.DeleteObjectInput{
@@ -428,9 +480,15 @@ func (b *S3Backend) DeleteAll(ctx context.Context, relPath string) error {
 
 		objects := make([]types.ObjectIdentifier, 0, len(page.Contents))
 		for _, obj := range page.Contents {
+			if b.isVersionKey(*obj.Key) {
+				continue
+			}
 			objects = append(objects, types.ObjectIdentifier{
 				Key: obj.Key,
 			})
+		}
+		if len(objects) == 0 {
+			continue
 		}
 
 		_, err = b.client.DeleteObjects(ctx, &s3.DeleteObjectsInput{
@@ -450,11 +508,14 @@ func (b *S3Backend) DeleteAll(ctx context.Context, relPath string) error {
 
 // Mkdir creates a "directory" in S3 by putting an empty object with trailing slash
 func (b *S3Backend) Mkdir(ctx context.Context, relPath string) error {
-	key := b.key(relPath)
+	key, err := b.key(relPath)
+	if err != nil {
+		return err
+	}
 	if !strings.HasSuffix(key, "/") {
 		key += "/"
 	}
-	_, err := b.client.PutObject(ctx, &s3.PutObjectInput{
+	_, err = b.client.PutObject(ctx, &s3.PutObjectInput{
 		Bucket: aws.String(b.bucket),
 		Key:    aws.String(key),
 		Body:   bytes.NewReader([]byte{}),
@@ -465,7 +526,9 @@ func (b *S3Backend) Mkdir(ctx context.Context, relPath string) error {
 	return nil
 }
 
-// Rename renames an object by copying then deleting the original
+// Rename renames an object by copying then deleting the original. Versions do
+// not follow the rename: history stays under the old key and is pruned by the
+// retention pass like any other version.
 func (b *S3Backend) Rename(ctx context.Context, oldPath, newPath string) error {
 	if err := b.Copy(ctx, oldPath, newPath); err != nil {
 		return err
@@ -485,11 +548,17 @@ func encodeCopySource(bucket, key string) string {
 
 // Copy copies an object or "directory" (all objects under prefix)
 func (b *S3Backend) Copy(ctx context.Context, srcPath, dstPath string) error {
-	srcKey := b.key(srcPath)
-	dstKey := b.key(dstPath)
+	srcKey, err := b.key(srcPath)
+	if err != nil {
+		return err
+	}
+	dstKey, err := b.key(dstPath)
+	if err != nil {
+		return err
+	}
 
 	// Try single object copy first
-	_, err := b.client.CopyObject(ctx, &s3.CopyObjectInput{
+	_, err = b.client.CopyObject(ctx, &s3.CopyObjectInput{
 		Bucket:     aws.String(b.bucket),
 		CopySource: aws.String(encodeCopySource(b.bucket, srcKey)),
 		Key:        aws.String(dstKey),
@@ -520,6 +589,9 @@ func (b *S3Backend) Copy(ctx context.Context, srcPath, dstPath string) error {
 		}
 
 		for _, obj := range page.Contents {
+			if b.isVersionKey(*obj.Key) {
+				continue
+			}
 			relKey := strings.TrimPrefix(*obj.Key, srcPrefix)
 			newKey := dstPrefix + relKey
 			_, err := b.client.CopyObject(ctx, &s3.CopyObjectInput{
@@ -538,7 +610,10 @@ func (b *S3Backend) Copy(ctx context.Context, srcPath, dstPath string) error {
 
 // Walk walks all objects under a prefix
 func (b *S3Backend) Walk(ctx context.Context, root string, walkFn StorageWalkFunc) error {
-	prefix := b.key(root)
+	prefix, err := b.key(root)
+	if err != nil {
+		return fmt.Errorf("%w: %s", ErrStorageNotFound, root)
+	}
 	if prefix != "" && !strings.HasSuffix(prefix, "/") {
 		prefix += "/"
 	}
@@ -581,7 +656,7 @@ func (b *S3Backend) Walk(ctx context.Context, root string, walkFn StorageWalkFun
 
 		for _, obj := range page.Contents {
 			relPath := strings.TrimPrefix(*obj.Key, prefix)
-			if relPath == "" {
+			if relPath == "" || b.isVersionKey(*obj.Key) {
 				continue
 			}
 
@@ -658,7 +733,10 @@ func (b *S3Backend) Walk(ctx context.Context, root string, walkFn StorageWalkFun
 
 // Exists checks if an object or prefix exists
 func (b *S3Backend) Exists(ctx context.Context, relPath string) (bool, error) {
-	key := b.key(relPath)
+	key, err := b.key(relPath)
+	if err != nil {
+		return false, nil
+	}
 
 	// Check as object
 	if key != "" && !strings.HasSuffix(key, "/") {
@@ -676,16 +754,12 @@ func (b *S3Backend) Exists(ctx context.Context, relPath string) (bool, error) {
 	if !strings.HasSuffix(dirKey, "/") {
 		dirKey += "/"
 	}
-	out, err := b.client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
-		Bucket:  aws.String(b.bucket),
-		Prefix:  aws.String(dirKey),
-		MaxKeys: aws.Int32(1),
-	})
+	visible, err := b.hasVisibleChildren(ctx, dirKey)
 	if err != nil {
 		return false, fmt.Errorf("failed to check existence: %w", err)
 	}
 
-	return len(out.Contents) > 0, nil
+	return visible, nil
 }
 
 // GetRealPath returns ErrNotLocalBackend for S3
@@ -700,7 +774,10 @@ func (b *S3Backend) SetPermissions(_ context.Context, _ string, _ bool) error {
 
 // CalculateSize calculates total size of all objects under a prefix
 func (b *S3Backend) CalculateSize(ctx context.Context, relPath string) (int64, error) {
-	prefix := b.key(relPath)
+	prefix, err := b.key(relPath)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %s", ErrStorageNotFound, relPath)
+	}
 	if prefix != "" && !strings.HasSuffix(prefix, "/") {
 		// Could be a file
 		out, err := b.client.HeadObject(ctx, &s3.HeadObjectInput{
@@ -725,7 +802,7 @@ func (b *S3Backend) CalculateSize(ctx context.Context, relPath string) (int64, e
 			return 0, fmt.Errorf("failed to calculate size: %w", err)
 		}
 		for _, obj := range page.Contents {
-			if obj.Size != nil {
+			if obj.Size != nil && !b.isVersionKey(*obj.Key) {
 				totalSize += *obj.Size
 			}
 		}
@@ -749,7 +826,10 @@ func (b *S3Backend) TestConnection(ctx context.Context) error {
 // ReadFileRange asks S3 for a byte range instead of the whole object, so a
 // seek in a large file transfers only what the client asked for.
 func (b *S3Backend) ReadFileRange(ctx context.Context, relPath string, offset, length int64) (io.ReadCloser, *StorageFileInfo, error) {
-	key := b.key(relPath)
+	key, err := b.key(relPath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %s", ErrStorageNotFound, relPath)
+	}
 
 	rangeHeader := fmt.Sprintf("bytes=%d-", offset)
 	if length >= 0 {

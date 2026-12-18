@@ -528,6 +528,22 @@ export async function batchMoveToTrash(paths: string[]): Promise<BatchMoveToTras
   return api.post<BatchMoveToTrashResult>('/trash/batch', { paths })
 }
 
+// File versions (previous contents preserved before overwrite)
+export interface FileVersion {
+  id: string
+  createdAt: string
+  size: number
+}
+
+export async function listFileVersions(path: string): Promise<FileVersion[]> {
+  const res = await api.get<{ versions: FileVersion[] }>(apiUrl.withParams('/file-versions', { path }))
+  return res.versions ?? []
+}
+
+export async function restoreFileVersion(path: string, id: string): Promise<{ success: boolean; path: string; id: string }> {
+  return api.post<{ success: boolean; path: string; id: string }>('/file-versions/restore', { path, id })
+}
+
 // List trash items
 export async function listTrash(): Promise<TrashListResponse> {
   return api.get<TrashListResponse>('/trash')

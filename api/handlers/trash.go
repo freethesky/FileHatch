@@ -20,7 +20,19 @@ import (
 )
 
 // moveOrCopy attempts os.Rename first; on cross-device errors, falls back to copy+delete.
+//
+// On success, file version history registered at src follows the item to dst.
 func moveOrCopy(src, dst string) error {
+	if err := moveOrCopyRaw(src, dst); err != nil {
+		return err
+	}
+	relocateFileVersions(src, dst)
+	// API move (including trash and trash restore): not an out-of-band write.
+	MarkVersionSelfWrite(dst)
+	return nil
+}
+
+func moveOrCopyRaw(src, dst string) error {
 	err := os.Rename(src, dst)
 	if err == nil {
 		return nil
@@ -840,6 +852,7 @@ func (h *Handler) RestoreFromTrash(c echo.Context) error {
 
 			// Delete local trash copy
 			os.RemoveAll(trashItemPath)
+			forgetFileVersions(trashItemPath)
 
 			// Update metadata
 			delete(meta, trashID)
@@ -995,6 +1008,7 @@ func (h *Handler) DeleteFromTrash(c echo.Context) error {
 	if err := os.RemoveAll(trashItemPath); err != nil {
 		return RespondError(c, ErrOperationFailed("delete item", err))
 	}
+	forgetFileVersions(trashItemPath)
 
 	// Update metadata
 	delete(meta, trashID)
@@ -1091,6 +1105,7 @@ func (h *Handler) BatchRestoreFromTrash(c echo.Context) error {
 					continue
 				}
 				os.RemoveAll(trashItemPath)
+				forgetFileVersions(trashItemPath)
 				delete(meta, trashID)
 				restored = append(restored, trashID)
 				_ = h.auditHandler.LogEvent(&claims.UserID, c.RealIP(), EventTrashRestore, restorePath, map[string]interface{}{
@@ -1228,6 +1243,7 @@ func (h *Handler) BatchDeleteFromTrash(c echo.Context) error {
 			failed = append(failed, trashID)
 			continue
 		}
+		forgetFileVersions(trashItemPath)
 
 		delete(meta, trashID)
 		deleted = append(deleted, trashID)
@@ -1297,6 +1313,7 @@ func (h *Handler) EmptyTrash(c echo.Context) error {
 	if err := os.RemoveAll(trashPath); err != nil {
 		return RespondError(c, ErrOperationFailed("empty trash", err))
 	}
+	forgetFileVersions(trashPath)
 
 	// Recreate empty trash directory
 	_ = os.MkdirAll(trashPath, 0755)
@@ -1412,6 +1429,7 @@ func (h *Handler) runTrashCleanup(retentionDays int) {
 					trashID, username, err)
 				continue
 			}
+			forgetFileVersions(trashItemPath)
 			delete(meta, trashID)
 			totalCleaned++
 		}

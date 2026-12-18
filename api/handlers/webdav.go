@@ -314,6 +314,17 @@ func (vfs *VirtualFS) OpenFile(ctx context.Context, name string, flag int, perm 
 		return nil, err
 	}
 
+	// PUT truncates the existing file: preserve its content as a version first.
+	if flag&os.O_TRUNC != 0 && !isTempFile(name) {
+		actor := ""
+		if vfs.user != nil {
+			actor = vfs.user.Username
+		}
+		if err := versionedWrite(vfs.dataRoot, realPath, actor, func() error { return nil }); err != nil {
+			return nil, err
+		}
+	}
+
 	return os.OpenFile(realPath, flag, perm)
 }
 

@@ -619,7 +619,9 @@ func (h *Handler) executeTransferCopyMove(
 			if fileConflict == "" {
 				fileConflict = "rename"
 			}
+			endSelfWrite := beginVersionSelfWrite(mergeDst)
 			err = copyCtx.CopyDirWithMerge(srcRealPath, mergeDst, fileConflict)
+			endSelfWrite()
 			newDisplayPath = filepath.Join(destResult.DisplayPath, srcName)
 		} else {
 			var finalDestPath string
@@ -630,6 +632,8 @@ func (h *Handler) executeTransferCopyMove(
 			}
 
 			doCopy := func() error {
+				endSelfWrite := beginVersionSelfWrite(finalDestPath)
+				defer endSelfWrite()
 				return copyCtx.CopyWithProgress(srcRealPath, finalDestPath, srcIsDir)
 			}
 
@@ -652,6 +656,7 @@ func (h *Handler) executeTransferCopyMove(
 				} else {
 					_ = os.Remove(srcRealPath)
 				}
+				relocateFileVersions(srcRealPath, finalDestPath)
 			}
 		}
 

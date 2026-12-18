@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -155,6 +156,8 @@ func (h *Handler) CreateFile(c echo.Context) error {
 		if storageType == StorageShared {
 			_ = SetSharedPermissions(filePath, false)
 		}
+		// API write: the watcher must not store a baseline copy.
+		MarkVersionSelfWrite(filePath)
 	}
 
 	// Log audit event
@@ -278,6 +281,9 @@ func (h *Handler) SimpleUpload(c echo.Context) error {
 
 		// Write file via backend directly from uploaded stream
 		if err := result.Backend.WriteFile(ctx, fileRelPath, src, file.Size); err != nil {
+			if errors.Is(err, errS3ReservedPath) {
+				return RespondError(c, ErrInvalidPath("reserved path"))
+			}
 			return c.JSON(http.StatusInternalServerError, map[string]string{
 				"error": "Failed to save file",
 			})
@@ -306,6 +312,22 @@ func (h *Handler) SimpleUpload(c echo.Context) error {
 		tracker := GetWebUploadTracker()
 		tracker.MarkUploading(destPath)
 
+		// os.Create truncates an existing file: preserve its content first.
+		// The snapshot is kept even if the copy below fails, because the
+		// destination may already be truncated by then.
+		unlockVersion := LockCompletionPath(filepath.Clean(destPath))
+		defer unlockVersion()
+		versionActor := ""
+		if claims != nil {
+			versionActor = claims.Username
+		}
+		if _, err := snapshotBeforeOverwrite(h.dataRoot, destPath, versionActor); err != nil {
+			tracker.UnmarkUploading(destPath)
+			return c.JSON(http.StatusInternalServerError, map[string]string{
+				"error": "Failed to preserve previous file version",
+			})
+		}
+
 		dst, err := os.Create(destPath)
 		if err != nil {
 			tracker.UnmarkUploading(destPath)
@@ -327,6 +349,8 @@ func (h *Handler) SimpleUpload(c echo.Context) error {
 		if storageType == StorageShared {
 			_ = SetSharedPermissions(destPath, false)
 		}
+		// API write: the watcher must not store a second copy (lock held).
+		MarkVersionSelfWrite(destPath)
 
 		// Keep the mark for 10 seconds then remove it
 		go func() {

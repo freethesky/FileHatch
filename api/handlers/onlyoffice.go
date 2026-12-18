@@ -152,7 +152,13 @@ func (h *Handler) OnlyOfficeCallback(c echo.Context) error {
 		}
 
 		// Write to file
-		if err := writeFileAtomic(realPath, content, 0644); err != nil {
+		versionActor := ""
+		if claims != nil {
+			versionActor = claims.Username
+		}
+		if err := versionedWrite(h.dataRoot, realPath, versionActor, func() error {
+			return writeFileAtomic(realPath, content, 0644)
+		}); err != nil {
 			log.Printf("[OnlyOffice] Failed to write file %s: %v", realPath, err)
 			return c.JSON(http.StatusInternalServerError, map[string]int{"error": 1})
 		}

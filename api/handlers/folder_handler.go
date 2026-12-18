@@ -427,6 +427,7 @@ func (h *Handler) DeleteFolder(c echo.Context) error {
 			})
 		}
 	}
+	forgetFileVersions(realPath)
 
 	// Clean up locks under deleted folder
 	_ = h.RemoveLocksUnderPath(displayPath)

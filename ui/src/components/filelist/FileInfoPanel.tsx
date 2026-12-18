@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { FileInfo, FolderStats, formatFileSize, FileMetadata, getFileActivity, FileActivity } from '../../api/files'
+import FileVersionsSection from './FileVersionsSection'
 
 const EVENT_LABELS: Record<string, string> = {
   'file.upload': '업로드',
@@ -285,6 +286,9 @@ function FileInfoPanel({
           </div>
         </div>
       )}
+
+      {/* Versions Section */}
+      {!selectedFile.isDir && <FileVersionsSection filePath={selectedFile.path} />}
 
       {/* Activity Section */}
       {activities && activities.length > 0 && (

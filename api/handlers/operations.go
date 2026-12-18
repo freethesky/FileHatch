@@ -161,6 +161,8 @@ func (h *Handler) RenameItem(c echo.Context) error {
 		if err := os.Rename(realPath, newRealPath); err != nil {
 			return RespondError(c, ErrOperationFailed("rename item", err))
 		}
+		relocateFileVersions(realPath, newRealPath)
+		MarkVersionSelfWrite(newRealPath)
 
 		// Get file info for isDir check
 		fileInfo, _ := os.Stat(newRealPath)
@@ -398,6 +400,8 @@ func (h *Handler) MoveItem(c echo.Context) error {
 					return RespondError(c, ErrOperationFailed("delete source after move", err))
 				}
 			}
+			// History cannot follow a file into non-local storage.
+			forgetFileVersions(srcRealPath)
 		}
 		newDisplayPath = filepath.Join(destDisplayPath, srcName)
 	} else {
@@ -661,7 +665,12 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	return os.Chmod(dst, srcInfo.Mode())
+	if err := os.Chmod(dst, srcInfo.Mode()); err != nil {
+		return err
+	}
+	// API copy: the watcher must not store the copy as a baseline.
+	MarkVersionSelfWrite(dst)
+	return nil
 }
 
 // copyDir recursively copies a directory
@@ -877,10 +886,14 @@ func (h *Handler) CopyItemStream(c echo.Context) error {
 		if mode == "merge" && paths.SrcIsDir {
 			// Merge mode: merge folder contents, handle file conflicts per fileConflict param
 			mergeDst := filepath.Join(paths.DestRealPath, paths.SrcName)
+			endSelfWrite := beginVersionSelfWrite(mergeDst)
 			copyErr = ctx.CopyDirWithMerge(paths.SrcRealPath, mergeDst, fileConflict)
+			endSelfWrite()
 			paths.FinalDestPath = mergeDst
 		} else {
 			doCopy := func() error {
+				endSelfWrite := beginVersionSelfWrite(paths.FinalDestPath)
+				defer endSelfWrite()
 				return ctx.CopyWithProgress(paths.SrcRealPath, paths.FinalDestPath, paths.SrcIsDir)
 			}
 
@@ -1061,6 +1074,7 @@ func (h *Handler) MoveItemStream(c echo.Context) error {
 			} else {
 				os.Remove(paths.SrcRealPath)
 			}
+			forgetFileVersions(paths.SrcRealPath)
 		}
 		newDisplayPath = filepath.Join(paths.DestDisplayPath, paths.SrcName)
 	} else {
@@ -1068,6 +1082,8 @@ func (h *Handler) MoveItemStream(c echo.Context) error {
 		newDisplayPath = filepath.Join(paths.DestDisplayPath, filepath.Base(paths.FinalDestPath))
 
 		doMove := func() error {
+			endSelfWrite := beginVersionSelfWrite(paths.FinalDestPath)
+			defer endSelfWrite()
 			// Try simple rename first (instant for same filesystem)
 			if renameErr := os.Rename(paths.SrcRealPath, paths.FinalDestPath); renameErr == nil {
 				return nil
@@ -1109,6 +1125,7 @@ func (h *Handler) MoveItemStream(c echo.Context) error {
 			})
 			return nil
 		}
+		relocateFileVersions(paths.SrcRealPath, paths.FinalDestPath)
 	}
 
 	// Log audit event

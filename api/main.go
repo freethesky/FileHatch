@@ -309,6 +309,8 @@ func main() {
 	// Auth routes (protected)
 	authApi := api.Group("")
 	authApi.Use(authHandler.JWTMiddleware)
+	authApi.GET("/file-versions", h.ListFileVersions)
+	authApi.POST("/file-versions/restore", h.RestoreFileVersion)
 	authApi.GET("/auth/profile", authHandler.GetProfile)
 	authApi.PUT("/auth/profile", authHandler.UpdateProfile)
 	authApi.POST("/auth/refresh", authHandler.RefreshToken)
@@ -696,6 +698,8 @@ func main() {
 	// Start expired lock cleanup routine
 	h.StartLockCleanupRoutine()
 
+	// Start file version retention (FILE_VERSIONS_* limits)
+	h.StartFileVersionRetention(shutdownCtx, time.Hour)
 	// Start file watcher for real-time updates and SMB audit logging
 	fileWatcher, err := handlers.NewFileWatcher(dataRoot, db)
 	if err != nil {

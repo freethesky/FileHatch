@@ -376,6 +376,7 @@ func (h *Handler) DeleteFile(c echo.Context) error {
 	if err := os.Remove(realPath); err != nil {
 		return RespondError(c, ErrOperationFailed("delete file", err))
 	}
+	forgetFileVersions(realPath)
 
 	// Clean up lock after successful deletion
 	_ = h.RemoveLockByPath(displayPath)
@@ -571,8 +572,14 @@ func (h *Handler) SaveFileContent(c echo.Context) error {
 		_ = os.Chmod(tmpPath, perm)
 	}
 
-	// Atomic rename
-	if err := os.Rename(tmpPath, realPath); err != nil {
+	// Atomic rename, preserving the previous content as a file version first
+	versionActor := ""
+	if claims != nil {
+		versionActor = claims.Username
+	}
+	if err := versionedWrite(h.dataRoot, realPath, versionActor, func() error {
+		return os.Rename(tmpPath, realPath)
+	}); err != nil {
 		return RespondError(c, ErrOperationFailed("save file", err))
 	}
 	tmpPath = "" // prevent deferred cleanup

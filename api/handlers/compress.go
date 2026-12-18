@@ -103,6 +103,8 @@ func (h *Handler) CompressFiles(c echo.Context) error {
 	}
 
 	// Create zip file
+	endSelfWrite := beginVersionSelfWrite(outputPath)
+	defer endSelfWrite()
 	zipFile, err := os.Create(outputPath)
 	if err != nil {
 		return RespondError(c, ErrOperationFailed("create zip file", err))
@@ -156,6 +158,7 @@ func (h *Handler) CompressFiles(c echo.Context) error {
 	// Close zip writer to flush
 	zipWriter.Close()
 	zipFile.Close()
+	endSelfWrite()
 
 	// Get final file info
 	finalInfo, _ := os.Stat(outputPath)
@@ -618,8 +621,12 @@ func (h *Handler) extractZipFile(file *zip.File, destPath string) error {
 	}
 	defer destFile.Close()
 
-	_, err = io.Copy(destFile, rc)
-	return err
+	if _, err = io.Copy(destFile, rc); err != nil {
+		return err
+	}
+	// API extract: the watcher must not store extracted files as baselines.
+	MarkVersionSelfWrite(destPath)
+	return nil
 }
 
 // isZipEncrypted checks if any file in the ZIP archive is encrypted
@@ -997,6 +1004,8 @@ func (h *Handler) CompressFilesStream(c echo.Context) error {
 	compCtx := NewCompressionContext(c.Request().Context(), totalBytes, totalFiles, sendProgress)
 
 	// Create zip file
+	endSelfWrite := beginVersionSelfWrite(outputPath)
+	defer endSelfWrite()
 	zipFile, err := os.Create(outputPath)
 	if err != nil {
 		compCtx.SendCompressionError(fmt.Errorf("failed to create zip file: %w", err))
@@ -1064,6 +1073,7 @@ func (h *Handler) CompressFilesStream(c echo.Context) error {
 	// Close zip writer and file
 	zipWriter.Close()
 	zipFile.Close()
+	endSelfWrite()
 
 	// Handle cancellation or error - delete partial zip file
 	if compressionErr != nil {

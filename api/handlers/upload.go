@@ -573,7 +573,22 @@ func (h *UploadHandler) handleCompletedUploads() {
 				}
 				continue
 			}
-			// If overwrite is true, the existing file will be replaced by moveOrCopy
+			// If overwrite is true, the existing file will be replaced by moveOrCopy.
+			// Preserve its current content as a file version first (lock held).
+			if overwrite {
+				if _, verr := snapshotBeforeOverwrite(h.dataRoot, finalPath, username); verr != nil {
+					LogError("[Upload] Failed to preserve previous file version", verr, "path", finalPath)
+					BroadcastUploadError(username, filename, "이전 버전을 보존하지 못해 덮어쓰기를 중단했습니다")
+					unlockPath()
+					if err := os.Remove(srcPath); err != nil && !os.IsNotExist(err) {
+						LogWarn("[Upload] Failed to clean up temp file", "path", srcPath, "error", err.Error())
+					}
+					if err := os.Remove(srcPath + ".info"); err != nil && !os.IsNotExist(err) {
+						LogWarn("[Upload] Failed to clean up info file", "path", srcPath+".info", "error", err.Error())
+					}
+					continue
+				}
+			}
 
 			// Mark this file as a web upload before moving
 			tracker := GetWebUploadTracker()
@@ -587,6 +602,8 @@ func (h *UploadHandler) handleCompletedUploads() {
 				unlockPath()
 				continue
 			}
+			// API write: the watcher must not store a second copy (lock held).
+			MarkVersionSelfWrite(finalPath)
 			unlockPath()
 
 			// Set permissions for shared folders
