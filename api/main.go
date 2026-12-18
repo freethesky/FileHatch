@@ -717,6 +717,12 @@ func main() {
 
 	// Start file version retention (FILE_VERSIONS_* limits)
 	h.StartFileVersionRetention(shutdownCtx, time.Hour)
+
+	// Start optional Elasticsearch metadata index (disabled when FILEHATCH_SEARCH_URL is empty)
+	if err := h.StartSearchIndex(shutdownCtx); err != nil {
+		log.Printf("[Search] Elasticsearch index disabled: %v", err)
+	}
+
 	// Start file watcher for real-time updates and SMB audit logging
 	fileWatcher, err := handlers.NewFileWatcher(dataRoot, db)
 	if err != nil {

@@ -1,0 +1,21 @@
+{
+  "index_patterns": ["filehatch-search-v1"],
+  "template": {
+    "settings": {
+      "index.number_of_shards": 1,
+      "index.number_of_replicas": 0
+    },
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "scope": {"type": "text", "fields": {"keyword": {"type": "keyword", "ignore_above": 1024}}},
+        "path": {"type": "text", "fields": {"keyword": {"type": "keyword", "ignore_above": 4096}}},
+        "name": {"type": "text", "fields": {"keyword": {"type": "keyword", "ignore_above": 1024}}},
+        "size": {"type": "long"},
+        "modified": {"type": "long"},
+        "directory": {"type": "boolean"},
+        "generation": {"type": "long"}
+      }
+    }
+  }
+}

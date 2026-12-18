@@ -1,0 +1,70 @@
+# FileHatch 파일명 검색 인덱스 오버레이 (Elasticsearch, 기능 4)
+#
+# 운영:  docker compose -f docker-compose.yml -f docker-compose-search.yaml up -d
+# 개발:  docker compose -f docker-compose-dev.yaml -f docker-compose-search.yaml up -d
+#
+# - API(handlers.StartSearchIndex)는 FILEHATCH_SEARCH_URL/USERNAME/PASSWORD를 읽습니다.
+# - search-es는 internal "search" 네트워크에만 있고 포트를 게시하지 않으며, 로그용 Elasticsearch와 분리됩니다.
+# - search-init이 filehatch-search-v1 인덱스 전용 최소 권한 역할·사용자를 만듭니다.
+# - 필수: FH_SEARCH_ELASTIC_PASSWORD(관리자), FH_SEARCH_PASSWORD(앱 사용자, 12자 이상)
+#   두 값은 A-Z a-z 0-9 . _ ~ - 문자만 허용합니다.
+services:
+  api:
+    networks:
+      default: {}
+      search: {}
+    environment:
+      FILEHATCH_SEARCH_URL: http://search-es:9200
+      FILEHATCH_SEARCH_USERNAME: ${FH_SEARCH_USER:-filehatch_search}
+      FILEHATCH_SEARCH_PASSWORD: ${FH_SEARCH_PASSWORD:?set FH_SEARCH_PASSWORD}
+
+  search-es:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.8
+    container_name: fh-search-es
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.transport.ssl.enabled: "false"
+      xpack.ml.enabled: "false"
+      ingest.geoip.downloader.enabled: "false"
+      ELASTIC_PASSWORD: ${FH_SEARCH_ELASTIC_PASSWORD:?set FH_SEARCH_ELASTIC_PASSWORD}
+      ES_JAVA_OPTS: -Xms${FH_SEARCH_ES_HEAP:-512m} -Xmx${FH_SEARCH_ES_HEAP:-512m}
+    security_opt: [no-new-privileges:true]
+    mem_limit: ${FH_SEARCH_ES_MEM_LIMIT:-1536m}
+    ulimits:
+      nofile: {soft: 65535, hard: 65535}
+    volumes: [search_data:/usr/share/elasticsearch/data]
+    networks: [search]
+    healthcheck:
+      # 인증 없이 401이 오면 HTTP 계층이 준비된 것입니다(비밀번호를 healthcheck에 넣지 않음).
+      test: [CMD-SHELL, "test \"$$(curl -s -o /dev/null -w '%{http_code}' http://localhost:9200/)\" = 401"]
+      interval: 10s
+      timeout: 6s
+      retries: 30
+      start_period: 30s
+
+  search-init:
+    image: curlimages/curl:8.12.1
+    container_name: fh-search-init
+    restart: "no"
+    entrypoint: [/bin/sh, /init/install.sh]
+    environment:
+      ELASTIC_PASSWORD: ${FH_SEARCH_ELASTIC_PASSWORD:?set FH_SEARCH_ELASTIC_PASSWORD}
+      APP_USER: ${FH_SEARCH_USER:-filehatch_search}
+      APP_PASSWORD: ${FH_SEARCH_PASSWORD:?set FH_SEARCH_PASSWORD}
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    read_only: true
+    volumes: [./ops/observability/search:/init:ro]
+    networks: [search]
+    depends_on:
+      search-es: {condition: service_healthy}
+
+networks:
+  search:
+    internal: true
+
+volumes:
+  search_data: {}

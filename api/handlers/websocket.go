@@ -168,6 +168,8 @@ func mustMarshal(v interface{}) []byte {
 
 // BroadcastFileChange sends a file change event to all relevant clients
 func BroadcastFileChange(event FileChangeEvent) {
+	// Mark optional search indexes stale; queries fall back until reconcile.
+	InvalidateAllSearchIndexes()
 	select {
 	case hub.broadcast <- event:
 	default:

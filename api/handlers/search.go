@@ -23,14 +23,14 @@ type SearchResult struct {
 	ModTime      time.Time  `json:"modTime"`
 	Extension    string     `json:"extension,omitempty"`
 	MimeType     string     `json:"mimeType,omitempty"`
-	MatchType    string     `json:"matchType,omitempty"`   // "name", "tag", "description", "trash"
-	MatchedTag   string     `json:"matchedTag,omitempty"`  // The matched tag (if matchType is "tag")
-	Description  string     `json:"description,omitempty"` // File description
-	Tags         []string   `json:"tags,omitempty"`        // File tags
-	InTrash      bool       `json:"inTrash,omitempty"`     // Whether the item is in trash
-	TrashID      string     `json:"trashId,omitempty"`     // Trash ID for restore/delete
+	MatchType    string     `json:"matchType,omitempty"`    // "name", "tag", "description", "trash"
+	MatchedTag   string     `json:"matchedTag,omitempty"`   // The matched tag (if matchType is "tag")
+	Description  string     `json:"description,omitempty"`  // File description
+	Tags         []string   `json:"tags,omitempty"`         // File tags
+	InTrash      bool       `json:"inTrash,omitempty"`      // Whether the item is in trash
+	TrashID      string     `json:"trashId,omitempty"`      // Trash ID for restore/delete
 	OriginalPath string     `json:"originalPath,omitempty"` // Original path before deletion
-	DeletedAt    *time.Time `json:"deletedAt,omitempty"`   // When the item was deleted
+	DeletedAt    *time.Time `json:"deletedAt,omitempty"`    // When the item was deleted
 }
 
 // SearchResponse is the response for search queries
@@ -203,8 +203,19 @@ func (h *Handler) SearchFiles(c echo.Context) error {
 
 	// Search by file name (only if filter allows)
 	if matchTypeFilter == "all" || matchTypeFilter == "name" {
-		if searchPath == "/" {
-			allResults = h.parallelSearch(queryLower, isGlob, claims, maxResults)
+		if hits, ok := h.indexedNames(c.Request().Context(), searchPath, queryLower, claims, maxResults); ok {
+			allResults = hits
+		} else if searchPath == "/" || searchPath == "/shared" || searchPath == "/shared/" {
+			if searchPath != "/" && claims != nil {
+				for _, target := range h.readableSharedTargets(claims) {
+					allResults = append(allResults, h.searchInDirParallel(target.RealPath, target.DisplayPath, queryLower, isGlob, maxResults-len(allResults))...)
+					if len(allResults) >= maxResults {
+						break
+					}
+				}
+			} else {
+				allResults = h.parallelSearch(queryLower, isGlob, claims, maxResults)
+			}
 		} else {
 			realPath, storageType, displayPath, err := h.resolvePath(searchPath, claims)
 			if err != nil {
@@ -219,13 +230,19 @@ func (h *Handler) SearchFiles(c echo.Context) error {
 				})
 			}
 
+			if storageType == StorageShared {
+				clean := filepath.ToSlash(displayPath)
+				if clean == "/shared" || claims == nil || !h.CanReadSharedDrive(claims.UserID, clean) {
+					return c.JSON(http.StatusForbidden, map[string]string{"error": "Access denied"})
+				}
+			}
 			allResults = h.searchInDirParallel(realPath, displayPath, queryLower, isGlob, maxResults)
 		}
 	}
 
 	// Search in file metadata (tags and descriptions)
 	if claims != nil && (matchTypeFilter == "all" || matchTypeFilter == "tag" || matchTypeFilter == "description") {
-		metadataResults := h.searchInMetadataFiltered(queryLower, claims.UserID, maxResults, matchTypeFilter)
+		metadataResults := h.searchInMetadataFiltered(queryLower, claims, maxResults, matchTypeFilter)
 
 		// Merge results, avoiding duplicates
 		existingPaths := make(map[string]bool)
@@ -500,8 +517,11 @@ func (h *Handler) searchInDirParallel(realPath, displayPath, query string, isGlo
 }
 
 // searchInMetadataFiltered searches for files by tag or description with match type filter
-func (h *Handler) searchInMetadataFiltered(query, userID string, maxResults int, matchTypeFilter string) []SearchResult {
+func (h *Handler) searchInMetadataFiltered(query string, claims *JWTClaims, maxResults int, matchTypeFilter string) []SearchResult {
 	var results []SearchResult
+	if h.db == nil {
+		return results
+	}
 
 	// Build query based on filter
 	var sqlQuery string
@@ -538,7 +558,7 @@ func (h *Handler) searchInMetadataFiltered(query, userID string, maxResults int,
 		`
 	}
 
-	rows, err := h.db.Query(sqlQuery, userID, query, maxResults)
+	rows, err := h.db.Query(sqlQuery, claims.UserID, query, maxResults)
 	if err != nil {
 		return results
 	}
@@ -580,8 +600,8 @@ func (h *Handler) searchInMetadataFiltered(query, userID string, maxResults int,
 		}
 
 		// Get file info from filesystem
-		realPath, storageType, _, err := h.resolvePathByUserID(filePath, userID)
-		if err != nil || storageType == "root" {
+		realPath, storageType, _, err := h.resolvePath(filePath, claims)
+		if err != nil || (storageType != StorageHome && storageType != StorageShared) || (storageType == StorageShared && !h.CanReadSharedDrive(claims.UserID, filePath)) {
 			continue
 		}
 
@@ -617,40 +637,4 @@ func (h *Handler) searchInMetadataFiltered(query, userID string, maxResults int,
 	}
 
 	return results
-}
-
-// resolvePathByUserID resolves a virtual path to real path using user ID
-func (h *Handler) resolvePathByUserID(virtualPath, userID string) (realPath, storageType, displayPath string, err error) {
-	parts := strings.SplitN(strings.TrimPrefix(virtualPath, "/"), "/", 2)
-	if len(parts) == 0 {
-		return "", "root", "/", nil
-	}
-
-	root := parts[0]
-	remaining := ""
-	if len(parts) > 1 {
-		remaining = parts[1]
-	}
-
-	// Get username from user ID
-	var username string
-	err = h.db.QueryRow("SELECT username FROM users WHERE id = $1", userID).Scan(&username)
-	if err != nil {
-		return "", "", "", err
-	}
-
-	switch root {
-	case "home":
-		realPath = filepath.Join(h.dataRoot, "users", username, remaining)
-		storageType = "home"
-		displayPath = virtualPath
-	case "shared":
-		realPath = filepath.Join(h.dataRoot, "shared", remaining)
-		storageType = "shared"
-		displayPath = virtualPath
-	default:
-		return "", "root", "/", nil
-	}
-
-	return realPath, storageType, displayPath, nil
 }
