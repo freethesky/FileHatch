@@ -1,11 +1,10 @@
 /* Admin External Storages Page - Self-contained styles */
 
 .admin-external-storages-page {
+  width: 100%;
   padding: 32px;
   max-width: 1400px;
   margin: 0 auto;
-  min-height: 100%;
-  background: var(--bg-secondary);
 }
 
 /* ===== Page Header ===== */
@@ -1464,4 +1463,69 @@
   .admin-external-storages-page .member-actions {
     justify-content: flex-end;
   }
+}
+
+/* Remove double rounded border inside mount-path-input */
+.admin-external-storages-page .mount-path-input {
+  overflow: hidden;
+}
+
+.admin-external-storages-page .form-group .mount-path-input input[type="text"],
+.admin-external-storages-page .form-group .mount-path-input input {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.admin-external-storages-page .form-group .mount-path-input input[type="text"]:focus,
+.admin-external-storages-page .form-group .mount-path-input input:focus {
+  border: none;
+  box-shadow: none;
+  outline: none;
+}
+
+.admin-external-storages-page .mount-path-input:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-light);
+}
+
+/* Unify toolbar & search-box style with AdminUserList */
+.admin-external-storages-page .toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.admin-external-storages-page .search-box {
+  flex: 1;
+  max-width: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--bg-primary);
+  border-radius: 12px;
+  border: 2px solid var(--border-light);
+  transition-property: var(--transition-interactive-properties);
+  transition-duration: 0.2s;
+  transition-timing-function: ease;
+}
+
+.admin-external-storages-page .search-box:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-light);
+}
+
+.admin-external-storages-page .search-box input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  font-size: 15px;
+  color: var(--text-primary);
+  outline: none;
+}
+
+.admin-external-storages-page .search-box input:focus {
+  box-shadow: none;
 }

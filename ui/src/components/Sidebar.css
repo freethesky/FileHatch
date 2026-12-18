@@ -469,7 +469,6 @@
 /* Admin Mode Styles */
 .admin-header {
   padding: var(--spacing-md);
-  margin-bottom: var(--spacing-md);
   border-bottom: 1px solid var(--border-light);
 }
 
@@ -702,4 +701,8 @@
 .github-link svg {
   width: 16px;
   height: 16px;
+}
+
+.sidebar.admin-mode .nav-menu {
+  margin-top: var(--spacing-xs);
 }

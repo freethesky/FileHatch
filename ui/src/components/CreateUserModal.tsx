@@ -174,8 +174,17 @@ function CreateUserModal({ isOpen, onClose, onCreated }: CreateUserModalProps) {
     <div className="modal-overlay" onClick={onClose}>
       <div className="create-user-modal" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>새 사용자 추가</h2>
-          <button className="close-btn" onClick={onClose}>
+          <div className="modal-header-title">
+            <div className="modal-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                <path d="M16 21V19C16 17.9391 15.5786 16.9217 14.8284 16.1716C14.0783 15.4214 13.0609 15 12 15H5C3.93913 15 2.92172 15.4214 2.17157 16.1716C1.42143 16.9217 1 17.9391 1 19V21" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                <circle cx="8.5" cy="7" r="4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                <path d="M20 8V14M17 11H23" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </div>
+            <h2>새 사용자 추가</h2>
+          </div>
+          <button type="button" className="close-btn" onClick={onClose} aria-label="닫기">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
               <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
             </svg>

@@ -1,6 +1,7 @@
 /* Admin Logs Page - Apple + Toss Style */
 
 .admin-logs-page {
+  width: 100%;
   padding: 32px;
   max-width: 1400px;
   margin: 0 auto;
@@ -758,6 +759,7 @@
 /* Responsive */
 @media (max-width: 900px) {
   .admin-logs-page {
+  width: 100%;
     padding: 20px;
   }
 

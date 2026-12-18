@@ -490,3 +490,133 @@
     text-align: center;
   }
 }
+
+/* Align CreateUserModal form sections & flat layout with ExternalStorages / EditUserModal */
+.create-user-modal .modal-content {
+  padding: 24px;
+  background: var(--bg-primary);
+}
+
+.create-user-modal .form-section {
+  margin-bottom: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-light);
+}
+
+.create-user-modal .form-section:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.create-user-modal .form-section h3 {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 16px;
+}
+
+.create-user-modal .folder-permission-item,
+.create-user-modal .no-folders {
+  background: transparent;
+  border-radius: 0;
+}
+
+.create-user-modal .folder-permission-item {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.create-user-modal .modal-footer {
+  background: var(--bg-primary);
+  border-top: 1px solid var(--border-light);
+}
+
+/* Fix CreateUserModal checkbox sizing & center checkmark cleanly */
+.create-user-modal .checkbox-label .checkmark {
+  display: none;
+}
+
+.create-user-modal .checkbox-label input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0;
+  margin: 0;
+  flex-shrink: 0;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.create-user-modal .checkbox-label input[type="checkbox"]:checked::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 6px;
+  height: 11px;
+  border: solid var(--text-on-primary);
+  border-width: 0 2.5px 2.5px 0;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+/* Fix CreateUserModal height, shadow, and form flex scroll to match EditUserModal / ExternalStorages */
+.create-user-modal {
+  max-height: 90vh;
+  max-height: 90dvh;
+  box-shadow: var(--shadow-lg);
+}
+
+.create-user-modal form {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: auto;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Override global :where(.fh-modal, .modal-content) card/overflow rules from primitives.css */
+.create-user-modal .modal-content {
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+  max-height: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+}
+
+/* Modal header title with icon badge */
+.create-user-modal .modal-header {
+  gap: 12px;
+  padding: 20px 24px;
+}
+
+.create-user-modal .modal-header-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.create-user-modal .modal-icon {
+  width: 40px;
+  height: 40px;
+  background: var(--color-primary-light);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.create-user-modal .modal-header h2 {
+  font-size: 18px;
+}

@@ -342,8 +342,16 @@ function UserProfile({ isOpen, onClose }: UserProfileProps) {
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal user-profile-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>내 프로필</h2>
-          <button className="close-btn" onClick={onClose}>
+          <div className="modal-header-title">
+            <div className="modal-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                <path d="M20 21V19C20 17.9391 19.5786 16.9217 18.8284 16.1716C18.0783 15.4214 17.0609 15 16 15H8C6.93913 15 5.92172 15.4214 5.17157 16.1716C4.42143 16.9217 4 17.9391 4 19V21" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                <circle cx="12" cy="7" r="4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </div>
+            <h2>내 프로필</h2>
+          </div>
+          <button type="button" className="close-btn" onClick={onClose} aria-label="닫기">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
               <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
             </svg>
@@ -888,10 +896,19 @@ function UserProfile({ isOpen, onClose }: UserProfileProps) {
 
               <div className="sidebar-settings-actions">
                 <button type="button" className="secondary-btn" onClick={handleResetSidebar} disabled={loading}>
-                  초기화
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                    <path d="M3 3v5h5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                  </svg>
+                  <span>초기화</span>
                 </button>
                 <button type="button" className="primary-btn" onClick={handleSaveSidebar} disabled={loading}>
-                  {loading ? '저장 중...' : '저장'}
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                    <polyline points="17 21 17 13 7 13 7 21" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                    <polyline points="7 3 7 8 15 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                  </svg>
+                  <span>{loading ? '저장 중...' : '저장'}</span>
                 </button>
               </div>
             </div>

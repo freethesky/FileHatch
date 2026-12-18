@@ -4,11 +4,58 @@
 }
 
 .user-profile-modal .modal-header {
-  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.user-profile-modal .modal-header-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.user-profile-modal .modal-icon {
+  width: 40px;
+  height: 40px;
+  background: var(--color-primary-light);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary);
+  flex-shrink: 0;
 }
 
 .user-profile-modal .modal-header h2 {
-  font-size: 16px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.user-profile-modal .modal-header .close-btn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: var(--bg-secondary);
+  border-radius: 10px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.user-profile-modal .modal-header .close-btn:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
 }
 
 .profile-tabs {
@@ -840,9 +887,37 @@
 
 .sidebar-settings-actions {
   display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 8px;
+  align-items: stretch;
+  gap: 10px;
+  padding-top: 12px;
   border-top: 1px solid var(--border-light);
+}
+
+.sidebar-settings-actions .secondary-btn,
+.sidebar-settings-actions .primary-btn {
+  width: auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 11px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sidebar-settings-actions .secondary-btn {
+  flex: 4 1 0;
+}
+
+.sidebar-settings-actions .primary-btn {
+  flex: 6 1 0;
+}
+
+.sidebar-settings-actions svg {
+  flex-shrink: 0;
 }
 

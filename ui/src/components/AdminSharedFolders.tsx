@@ -75,6 +75,9 @@ function AdminSharedFolders() {
   const [newMemberUserId, setNewMemberUserId] = useState('')
   const [newMemberPermission, setNewMemberPermission] = useState(PERMISSION_READ_ONLY)
   const [memberModalSearch, setMemberModalSearch] = useState('')
+  const [memberPermissionFilter, setMemberPermissionFilter] = useState<'all' | 'readonly' | 'readwrite'>('all')
+  const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(new Set())
+  const [bulkProcessing, setBulkProcessing] = useState(false)
 
   // Delete confirmation
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
@@ -116,6 +119,8 @@ function AdminSharedFolders() {
         } else if (showMembersModal) {
           setShowMembersModal(false)
           setSelectedFolder(null)
+          setSelectedMemberIds(new Set())
+          setMemberPermissionFilter('all')
         } else if (showModal) {
           setShowModal(false)
           setEditingFolder(null)
@@ -305,6 +310,28 @@ function AdminSharedFolders() {
     }
   }
 
+  // Close members modal helper
+  const handleCloseMembersModal = () => {
+    setShowMembersModal(false)
+    setSelectedFolder(null)
+    setSelectedMemberIds(new Set())
+    setMemberPermissionFilter('all')
+  }
+
+  // Update folder memberCount locally without full reload
+  const updateFolderMemberCount = (folderId: string, delta: number) => {
+    setFolders(prev => prev.map(f =>
+      f.id === folderId
+        ? { ...f, memberCount: Math.max(0, (f.memberCount || 0) + delta) }
+        : f
+    ))
+    setSelectedFolder(prev =>
+      prev && prev.id === folderId
+        ? { ...prev, memberCount: Math.max(0, (prev.memberCount || 0) + delta) }
+        : prev
+    )
+  }
+
   // Open members modal
   const handleManageMembers = async (folder: SharedFolder) => {
     setSelectedFolder(folder)
@@ -312,6 +339,8 @@ function AdminSharedFolders() {
     setShowMembersModal(true)
     setMemberModalSearch('')
     setNewMemberUserId('')
+    setSelectedMemberIds(new Set())
+    setMemberPermissionFilter('all')
 
     try {
       const [membersData, usersData] = await Promise.all([
@@ -327,7 +356,7 @@ function AdminSharedFolders() {
     }
   }
 
-  // Add member
+  // Add member (in-place state update, no full refresh)
   const handleAddMember = async (userId?: string, permission?: number) => {
     const targetUserId = userId || newMemberUserId
     const targetPermission = permission !== undefined ? permission : newMemberPermission
@@ -335,12 +364,20 @@ function AdminSharedFolders() {
     setAddingMember(true)
     try {
       await addSharedFolderMember(selectedFolder.id, targetUserId, targetPermission)
-      const updated = await getSharedFolderMembers(selectedFolder.id)
-      setMembers(updated)
+      const addedUser = users.find(u => u.id === targetUserId)
+      const newMember: SharedFolderMember = {
+        id: Date.now(),
+        sharedFolderId: selectedFolder.id,
+        userId: targetUserId,
+        permissionLevel: targetPermission,
+        addedBy: '',
+        createdAt: new Date().toISOString(),
+        username: addedUser?.username || '',
+      }
+      setMembers(prev => [...prev, newMember])
+      updateFolderMemberCount(selectedFolder.id, 1)
       setNewMemberUserId('')
       setNewMemberPermission(PERMISSION_READ_ONLY)
-      // Reload folders to update member count
-      loadFolders()
     } catch (err) {
       alert(err instanceof Error ? err.message : '멤버 추가에 실패했습니다')
     } finally {
@@ -348,30 +385,90 @@ function AdminSharedFolders() {
     }
   }
 
-  // Update member permission
+  // Update member permission (in-place state update)
   const handleUpdatePermission = async (userId: string, level: number) => {
     if (!selectedFolder) return
     try {
       await updateMemberPermission(selectedFolder.id, userId, level)
-      const updated = await getSharedFolderMembers(selectedFolder.id)
-      setMembers(updated)
+      setMembers(prev => prev.map(m =>
+        m.userId === userId ? { ...m, permissionLevel: level } : m
+      ))
     } catch (err) {
       alert(err instanceof Error ? err.message : '권한 수정에 실패했습니다')
     }
   }
 
-  // Remove member
+  // Remove member (in-place state update, no full refresh)
   const handleRemoveMember = async (userId: string) => {
     if (!selectedFolder) return
     if (!confirm('이 멤버를 제거하시겠습니까?')) return
     try {
       await removeSharedFolderMember(selectedFolder.id, userId)
-      const updated = await getSharedFolderMembers(selectedFolder.id)
-      setMembers(updated)
-      // Reload folders to update member count
-      loadFolders()
+      setMembers(prev => prev.filter(m => m.userId !== userId))
+      setSelectedMemberIds(prev => {
+        if (!prev.has(userId)) return prev
+        const next = new Set(prev)
+        next.delete(userId)
+        return next
+      })
+      updateFolderMemberCount(selectedFolder.id, -1)
     } catch (err) {
       alert(err instanceof Error ? err.message : '멤버 제거에 실패했습니다')
+    }
+  }
+
+  // Toggle single member selection
+  const handleToggleMemberSelect = (userId: string) => {
+    setSelectedMemberIds(prev => {
+      const next = new Set(prev)
+      if (next.has(userId)) {
+        next.delete(userId)
+      } else {
+        next.add(userId)
+      }
+      return next
+    })
+  }
+
+  // Bulk update permission for selected members
+  const handleBulkUpdatePermission = async (level: number) => {
+    if (!selectedFolder || selectedMemberIds.size === 0) return
+    const targetIds = Array.from(selectedMemberIds)
+    setBulkProcessing(true)
+    try {
+      await Promise.all(
+        targetIds.map(uid => updateMemberPermission(selectedFolder.id, uid, level))
+      )
+      const targetSet = new Set(targetIds)
+      setMembers(prev => prev.map(m =>
+        targetSet.has(m.userId) ? { ...m, permissionLevel: level } : m
+      ))
+      setSelectedMemberIds(new Set())
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '일괄 권한 수정에 실패했습니다')
+    } finally {
+      setBulkProcessing(false)
+    }
+  }
+
+  // Bulk remove selected members
+  const handleBulkRemoveMembers = async () => {
+    if (!selectedFolder || selectedMemberIds.size === 0) return
+    const targetIds = Array.from(selectedMemberIds)
+    if (!confirm(`선택한 ${targetIds.length}명의 멤버를 제거하시겠습니까?`)) return
+    setBulkProcessing(true)
+    try {
+      await Promise.all(
+        targetIds.map(uid => removeSharedFolderMember(selectedFolder.id, uid))
+      )
+      const targetSet = new Set(targetIds)
+      setMembers(prev => prev.filter(m => !targetSet.has(m.userId)))
+      updateFolderMemberCount(selectedFolder.id, -targetIds.length)
+      setSelectedMemberIds(new Set())
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '일괄 멤버 제거에 실패했습니다')
+    } finally {
+      setBulkProcessing(false)
     }
   }
 
@@ -383,9 +480,32 @@ function AdminSharedFolders() {
     (u.email || '').toLowerCase().includes(memberModalSearch.toLowerCase())
   )
 
-  const filteredMembers = members.filter(m =>
-    (m.username || '').toLowerCase().includes(memberModalSearch.toLowerCase())
-  )
+  const filteredMembers = members.filter(m => {
+    const matchesSearch = (m.username || '').toLowerCase().includes(memberModalSearch.toLowerCase())
+    if (!matchesSearch) return false
+    if (memberPermissionFilter === 'readonly') return m.permissionLevel === PERMISSION_READ_ONLY
+    if (memberPermissionFilter === 'readwrite') return m.permissionLevel === PERMISSION_READ_WRITE
+    return true
+  })
+
+  const allFilteredSelected =
+    filteredMembers.length > 0 && filteredMembers.every(m => selectedMemberIds.has(m.userId))
+
+  const handleToggleSelectAllFiltered = () => {
+    if (allFilteredSelected) {
+      setSelectedMemberIds(prev => {
+        const next = new Set(prev)
+        filteredMembers.forEach(m => next.delete(m.userId))
+        return next
+      })
+    } else {
+      setSelectedMemberIds(prev => {
+        const next = new Set(prev)
+        filteredMembers.forEach(m => next.add(m.userId))
+        return next
+      })
+    }
+  }
 
   const getUsagePercent = (folder: SharedFolder) => {
     if (!folder.storageQuota || folder.storageQuota === 0) return 0
@@ -918,7 +1038,7 @@ function AdminSharedFolders() {
 
       {/* Members Modal */}
       {showMembersModal && selectedFolder && (
-        <div className="modal-overlay" onClick={() => setShowMembersModal(false)}>
+        <div className="modal-overlay" onClick={handleCloseMembersModal}>
           <div className="sf-modal members-modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <div className="modal-title-row">
@@ -933,7 +1053,7 @@ function AdminSharedFolders() {
                   <p className="modal-subtitle">{selectedFolder.name}</p>
                 </div>
               </div>
-              <button className="close-btn" onClick={() => setShowMembersModal(false)}>
+              <button className="close-btn" onClick={handleCloseMembersModal}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
                   <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
                 </svg>
@@ -948,7 +1068,7 @@ function AdminSharedFolders() {
               ) : (
                 <>
                   {/* Search box */}
-                  <div className="member-search-box" style={{ marginBottom: '20px' }}>
+                  <div className="member-search-box members-modal-search">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
                       <circle cx="11" cy="11" r="8" stroke="currentColor" strokeWidth="2"/>
                       <path d="M21 21L16.65 16.65" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
@@ -970,21 +1090,26 @@ function AdminSharedFolders() {
 
                   {/* Add member section */}
                   <div className="add-member-section">
-                    <h3>멤버 추가 {filteredAvailableUsers.length > 0 && <span style={{ fontWeight: 400, color: 'var(--text-tertiary)' }}>({filteredAvailableUsers.length}명)</span>}</h3>
+                    <h3>
+                      멤버 추가{' '}
+                      {filteredAvailableUsers.length > 0 && (
+                        <span className="section-count">({filteredAvailableUsers.length}명)</span>
+                      )}
+                    </h3>
                     {filteredAvailableUsers.length === 0 ? (
                       <div className="no-users">
                         {memberModalSearch ? '검색 결과가 없습니다' : '추가 가능한 사용자가 없습니다'}
                       </div>
                     ) : (
                       <div className="available-users-list">
-                        {filteredAvailableUsers.slice(0, 10).map(user => (
+                        {filteredAvailableUsers.slice(0, 12).map(user => (
                           <div key={user.id} className="available-user-item">
                             <div className="user-info">
                               <div className="user-avatar">
                                 {user.username.slice(0, 2).toUpperCase()}
                               </div>
                               <div className="user-details">
-                                <span className="user-name">{user.username}</span>
+                                <span className="user-name" title={user.username}>{user.username}</span>
                               </div>
                             </div>
                             <div className="user-actions">
@@ -994,7 +1119,7 @@ function AdminSharedFolders() {
                                 disabled={addingMember}
                                 title="읽기 전용으로 추가"
                               >
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
                                   <path d="M1 12C1 12 5 4 12 4C19 4 23 12 23 12C23 12 19 20 12 20C5 20 1 12 1 12Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                                   <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2"/>
                                 </svg>
@@ -1005,7 +1130,7 @@ function AdminSharedFolders() {
                                 disabled={addingMember}
                                 title="읽기/쓰기로 추가"
                               >
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
                                   <path d="M11 4H4C3.46957 4 2.96086 4.21071 2.58579 4.58579C2.21071 4.96086 2 5.46957 2 6V20C2 20.5304 2.21071 21.0391 2.58579 21.4142C2.96086 21.7893 3.46957 22 4 22H18C18.5304 22 19.0391 21.7893 19.4142 21.4142C19.7893 21.0391 20 20.5304 20 20V13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                                   <path d="M18.5 2.50001C18.8978 2.10219 19.4374 1.87869 20 1.87869C20.5626 1.87869 21.1022 2.10219 21.5 2.50001C21.8978 2.89784 22.1213 3.4374 22.1213 4.00001C22.1213 4.56262 21.8978 5.10219 21.5 5.50001L12 15L8 16L9 12L18.5 2.50001Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                                 </svg>
@@ -1013,9 +1138,9 @@ function AdminSharedFolders() {
                             </div>
                           </div>
                         ))}
-                        {filteredAvailableUsers.length > 10 && (
+                        {filteredAvailableUsers.length > 12 && (
                           <div className="more-users-hint">
-                            + {filteredAvailableUsers.length - 10}명 더 있음
+                            + {filteredAvailableUsers.length - 12}명 더 있음
                           </div>
                         )}
                       </div>
@@ -1024,7 +1149,103 @@ function AdminSharedFolders() {
 
                   {/* Members list */}
                   <div className="members-section">
-                    <h3>현재 멤버 ({members.length}){memberModalSearch && filteredMembers.length !== members.length && <span style={{ fontWeight: 400, color: 'var(--text-tertiary)' }}> - {filteredMembers.length}명 표시</span>}</h3>
+                    <div className="members-section-header">
+                      <h3>
+                        현재 멤버 ({members.length})
+                        {(memberModalSearch || memberPermissionFilter !== 'all') && filteredMembers.length !== members.length && (
+                          <span className="section-count"> - {filteredMembers.length}명 표시</span>
+                        )}
+                      </h3>
+                      <div className="permission-filter-pills" role="group" aria-label="권한 필터">
+                        <button
+                          type="button"
+                          className={`filter-pill ${memberPermissionFilter === 'all' ? 'active' : ''}`}
+                          onClick={() => setMemberPermissionFilter('all')}
+                        >
+                          전체
+                        </button>
+                        <button
+                          type="button"
+                          className={`filter-pill ${memberPermissionFilter === 'readonly' ? 'active' : ''}`}
+                          onClick={() => setMemberPermissionFilter('readonly')}
+                        >
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                            <path d="M1 12C1 12 5 4 12 4C19 4 23 12 23 12C23 12 19 20 12 20C5 20 1 12 1 12Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                            <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2"/>
+                          </svg>
+                          읽기 전용
+                        </button>
+                        <button
+                          type="button"
+                          className={`filter-pill ${memberPermissionFilter === 'readwrite' ? 'active' : ''}`}
+                          onClick={() => setMemberPermissionFilter('readwrite')}
+                        >
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                            <path d="M11 4H4C3.46957 4 2.96086 4.21071 2.58579 4.58579C2.21071 4.96086 2 5.46957 2 6V20C2 20.5304 2.21071 21.0391 2.58579 21.4142C2.96086 21.7893 3.46957 22 4 22H18C18.5304 22 19.0391 21.7893 19.4142 21.4142C19.7893 21.0391 20 20.5304 20 20V13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                            <path d="M18.5 2.50001C18.8978 2.10219 19.4374 1.87869 20 1.87869C20.5626 1.87869 21.1022 2.10219 21.5 2.50001C21.8978 2.89784 22.1213 3.4374 22.1213 4.00001C22.1213 4.56262 21.8978 5.10219 21.5 5.50001L12 15L8 16L9 12L18.5 2.50001Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                          </svg>
+                          읽기/쓰기
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Bulk selection controls */}
+                    {filteredMembers.length > 0 && (
+                      <div className="members-select-all-row">
+                        <label className="member-checkbox-label">
+                          <input
+                            type="checkbox"
+                            className="member-checkbox"
+                            checked={allFilteredSelected}
+                            onChange={handleToggleSelectAllFiltered}
+                            disabled={bulkProcessing}
+                          />
+                          <span>전체 선택 ({filteredMembers.length}명)</span>
+                        </label>
+                      </div>
+                    )}
+
+                    {/* Bulk action bar */}
+                    {selectedMemberIds.size > 0 && (
+                      <div className="bulk-action-bar">
+                        <span className="bulk-selected-count">{selectedMemberIds.size}명 선택됨</span>
+                        <div className="bulk-action-buttons">
+                          <button
+                            type="button"
+                            className="bulk-btn readonly"
+                            onClick={() => handleBulkUpdatePermission(PERMISSION_READ_ONLY)}
+                            disabled={bulkProcessing}
+                          >
+                            읽기 전용
+                          </button>
+                          <button
+                            type="button"
+                            className="bulk-btn readwrite"
+                            onClick={() => handleBulkUpdatePermission(PERMISSION_READ_WRITE)}
+                            disabled={bulkProcessing}
+                          >
+                            읽기/쓰기
+                          </button>
+                          <button
+                            type="button"
+                            className="bulk-btn danger"
+                            onClick={handleBulkRemoveMembers}
+                            disabled={bulkProcessing}
+                          >
+                            선택 삭제
+                          </button>
+                          <button
+                            type="button"
+                            className="bulk-btn clear"
+                            onClick={() => setSelectedMemberIds(new Set())}
+                            disabled={bulkProcessing}
+                          >
+                            선택 해제
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     {members.length === 0 ? (
                       <div className="no-members">
                         <svg width="40" height="40" viewBox="0 0 24 24" fill="none">
@@ -1035,39 +1256,52 @@ function AdminSharedFolders() {
                       </div>
                     ) : filteredMembers.length === 0 ? (
                       <div className="no-members">
-                        <p>검색 결과가 없습니다</p>
+                        <p>조건에 맞는 멤버가 없습니다</p>
                       </div>
                     ) : (
                       <div className="members-list">
-                        {filteredMembers.map(member => (
-                          <div key={member.id} className="member-item">
-                            <div className="member-info">
-                              <div className="member-avatar">
-                                {(member.username || '??').slice(0, 2).toUpperCase()}
+                        {filteredMembers.map(member => {
+                          const isSelected = selectedMemberIds.has(member.userId)
+                          return (
+                            <div key={member.id} className={`member-item ${isSelected ? 'selected' : ''}`}>
+                              <div className="member-info">
+                                <input
+                                  type="checkbox"
+                                  className="member-checkbox"
+                                  checked={isSelected}
+                                  onChange={() => handleToggleMemberSelect(member.userId)}
+                                  disabled={bulkProcessing}
+                                  aria-label={`${member.username || '멤버'} 선택`}
+                                />
+                                <div className="member-avatar">
+                                  {(member.username || '??').slice(0, 2).toUpperCase()}
+                                </div>
+                                <span className="member-name">{member.username || '알 수 없음'}</span>
                               </div>
-                              <span className="member-name">{member.username || '알 수 없음'}</span>
+                              <div className="member-actions">
+                                <select
+                                  value={member.permissionLevel}
+                                  onChange={e => handleUpdatePermission(member.userId, Number(e.target.value))}
+                                  className="permission-select"
+                                  disabled={bulkProcessing}
+                                >
+                                  <option value={PERMISSION_READ_ONLY}>{getPermissionLabel(PERMISSION_READ_ONLY)}</option>
+                                  <option value={PERMISSION_READ_WRITE}>{getPermissionLabel(PERMISSION_READ_WRITE)}</option>
+                                </select>
+                                <button
+                                  className="remove-member-btn"
+                                  onClick={() => handleRemoveMember(member.userId)}
+                                  title="멤버 제거"
+                                  disabled={bulkProcessing}
+                                >
+                                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                                    <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                                  </svg>
+                                </button>
+                              </div>
                             </div>
-                            <div className="member-actions">
-                              <select
-                                value={member.permissionLevel}
-                                onChange={e => handleUpdatePermission(member.userId, Number(e.target.value))}
-                                className="permission-select"
-                              >
-                                <option value={PERMISSION_READ_ONLY}>{getPermissionLabel(PERMISSION_READ_ONLY)}</option>
-                                <option value={PERMISSION_READ_WRITE}>{getPermissionLabel(PERMISSION_READ_WRITE)}</option>
-                              </select>
-                              <button
-                                className="remove-member-btn"
-                                onClick={() => handleRemoveMember(member.userId)}
-                                title="멤버 제거"
-                              >
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                                  <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-                                </svg>
-                              </button>
-                            </div>
-                          </div>
-                        ))}
+                          )
+                        })}
                       </div>
                     )}
                   </div>

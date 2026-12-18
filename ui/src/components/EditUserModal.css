@@ -758,3 +758,55 @@
     text-align: center;
   }
 }
+
+/* Unified single-page form layout inside EditUserModal (remove nested rounded gray cards) */
+.edit-user-modal .form-section {
+  padding-top: 20px;
+  border-top: 1px solid var(--border-light);
+}
+
+.edit-user-modal .form-section:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.edit-user-modal .no-folders,
+.edit-user-modal .folder-permission-item,
+.edit-user-modal .toggle-item,
+.edit-user-modal .twofa-status-card {
+  background: transparent;
+  border-radius: 0;
+}
+
+.edit-user-modal .folder-permission-item,
+.edit-user-modal .toggle-item {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.edit-user-modal .toggle-item:hover:not(.disabled) {
+  background: transparent;
+}
+
+.edit-user-modal .twofa-status-card {
+  padding: 12px 0;
+  border: none;
+}
+
+.edit-user-modal .modal-footer {
+  background: var(--bg-primary);
+}
+
+/* Override global :where(.fh-modal, .modal-content) card/overflow rules from primitives.css */
+.edit-user-modal .modal-content {
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+  max-height: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+}
