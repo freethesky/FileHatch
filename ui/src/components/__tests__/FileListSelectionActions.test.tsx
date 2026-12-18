@@ -197,7 +197,7 @@ describe('FileList 선택 작업 연결', () => {
 
     await screen.findByText('계약서.pdf')
     expect(screen.getByRole('heading', { level: 1, name: '팀' })).toBeInTheDocument()
-    expect(screen.getByLabelText('폴더 요약')).toHaveTextContent('1개 항목 · 1 KB')
+    expect(screen.getByLabelText('폴더 요약')).toHaveTextContent('1개 항목 · 1.0 KB')
     expect(screen.getByText('읽기 전용 공유 폴더')).toBeInTheDocument()
   })
 })

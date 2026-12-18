@@ -8,6 +8,10 @@ vi.mock('qrcode', () => ({
   toDataURL,
 }))
 
+// qrcode는 동적 import로 불러온다. 커버리지 수집과 병렬 실행 중에는 첫 로드가
+// 기본 대기(1초)를 넘을 수 있어 비동기 확인의 대기 시간을 늘린다.
+const ASYNC_TIMEOUT = { timeout: 5000 }
+
 describe('LocalQRCode', () => {
   beforeEach(() => {
     toDataURL.mockReset()
@@ -24,7 +28,7 @@ describe('LocalQRCode', () => {
     render(<LocalQRCode value="otpauth://totp/FileHatch:user?secret=test" alt="2FA QR 코드" />)
 
     expect(screen.getByRole('status')).toHaveTextContent('QR 코드를 생성하는 중입니다.')
-    const image = await screen.findByRole('img', { name: '2FA QR 코드' })
+    const image = await screen.findByRole('img', { name: '2FA QR 코드' }, ASYNC_TIMEOUT)
 
     expect(image).toHaveAttribute('src', 'data:image/png;base64,local-qr-code')
     expect(toDataURL).toHaveBeenCalledWith(
@@ -42,6 +46,6 @@ describe('LocalQRCode', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('비밀키를 수동으로 입력해 주세요.')
-    })
+    }, ASYNC_TIMEOUT)
   })
 })
