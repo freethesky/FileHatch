@@ -30,7 +30,25 @@ FileHatch는 기업 환경에서 사용할 수 있는 안전하고 기능이 풍
 - **팀 협업**: 공유 드라이브, 파일 공유, 실시간 알림
 - **PWA 지원**: 모바일/데스크톱 앱처럼 설치 가능
 - **V5 플로팅 워크스페이스 & 관리자 센터**: 사용자 파일 화면·휴지통·관리자 센터 공통 플로팅 셸, 1화면 고정 내부 스크롤, 탭 기반 시스템/SSO 설정
+- **파일 이전 버전 (fork)**: 웹·WebDAV·OnlyOffice·SMB·S3 덮어쓰기 전 내용을 보관하고 상세 패널에서 복원
+- **세션 관리 (fork)**: 웹 로그인 세션과 SMB 연결을 조회하고 강제 종료
+- **런타임 설정 (fork)**: 외부 URL·CORS·로그 레벨·OnlyOffice 연결 등을 관리자 화면에서 변경 (DB 우선, `.env` 폴백)
+- **선택형 운영 도구 (fork)**: Elasticsearch 파일 검색, Prometheus·Grafana 지표, ELK 로그 집계 오버레이
 - **완전 컨테이너화**: Docker Compose로 간편한 배포
+
+---
+
+## 화면
+
+> 데모 데이터로 렌더링한 V0.18.0-FS.01 화면입니다. 실제 사용자·파일 정보는 포함하지 않습니다.
+
+| 내 파일 | 파일 상세와 이전 버전 |
+|---|---|
+| ![내 파일](assets/screenshots/files.png) | ![파일 상세와 이전 버전](assets/screenshots/file-details.png) |
+| **관리자 세션 관리 (웹)** | **SMB 세션과 열린 파일** |
+| ![관리자 세션 관리](assets/screenshots/admin-sessions.png) | ![SMB 세션](assets/screenshots/admin-smb-sessions.png) |
+| **서버 리소스 사용량** | **시스템 설정 (파일 및 저장소)** |
+| ![서버 리소스 사용량](assets/screenshots/admin-system-info.png) | ![시스템 설정](assets/screenshots/admin-settings.png) |
 
 ---
 
@@ -250,11 +268,12 @@ FileHatch는 WebDAV 프로토콜을 완벽하게 지원하여 다양한 클라�
 ### 관리자 기능
 - **사용자 관리**: CRUD, 활성화/비활성화
 - **공유 드라이브 관리**: 생성, 멤버 관리
-- **시스템 설정**: 휴지통 보관 기간, 기본 쿼터 등
+- **시스템 설정**: 휴지통 보관 기간, 기본 쿼터, 비밀번호 정책, 외부 URL·CORS·로그 레벨, 썸네일 캐시, OnlyOffice 연결, SMB 워크그룹
 - **SSO 프로바이더 관리**: OIDC 설정
 - **감사 로그**: 상세 필터링, 내보내기
-- **SMB 관리**: 사용자 동기화, 비밀번호 관리
-- **시스템 정보**: 서버 상태, 리소스 사용량
+- **SMB 관리**: 사용자 동기화, 비밀번호 관리, 접근 거부 감사(`smb_denied`)
+- **세션 관리**: 웹 세션 조회·강제 종료·사용자별 종료·만료 정리, SMB 세션·열린 파일 조회와 연결 종료
+- **시스템 정보**: 서버 상태, CPU·메모리·디스크·네트워크 사용량과 실시간 추이
 
 ---
 
@@ -565,6 +584,12 @@ docker compose -f docker-compose-dev.yaml build --no-cache
 | `LOGIN_LOCKOUT_DURATION` | 15m | 로그인 차단 시간 |
 | `TRASH_RETENTION_DAYS` | 30 | 휴지통 보관 기간 (일) |
 | `FILE_LOCK_TIMEOUT` | 30m | 파일 잠금 자동 해제 시간 |
+| `FILE_VERSIONS_ENABLED` | true | 파일 이전 버전 보관 |
+| `FILE_VERSIONS_MAX_PER_FILE` | 20 | 파일당 보관 버전 수 |
+| `FILE_VERSIONS_RETENTION_DAYS` | 30 | 버전 보관 일수 |
+| `FILE_VERSIONS_OWNER_QUOTA_MB` | 1024 | 소유자별 버전 저장 한도 (MB) |
+| `FILE_VERSIONS_CAPTURE_EXTERNAL` | true | SMB 등 API 밖 쓰기 버전 수집 |
+| `FILEHATCH_SEARCH_URL` | - | 검색용 Elasticsearch 주소 (비우면 기본 디스크 검색) |
 
 #### UI 서버
 | 변수 | 기본값 | 설명 |
@@ -752,6 +777,13 @@ FileHatch/
 | GET | `/api/admin/settings` | 시스템 설정 조회 |
 | PUT | `/api/admin/settings` | 시스템 설정 수정 |
 | GET | `/api/admin/system-info` | 시스템 정보 |
+| GET | `/api/admin/sessions` | 웹 세션 목록과 요약 |
+| POST | `/api/admin/sessions/:id/revoke` | 세션 강제 종료 |
+| POST | `/api/admin/sessions/revoke-user` | 사용자의 모든 세션 종료 |
+| POST | `/api/admin/sessions/revoke-others` | 내 세션 외 전체 종료 |
+| DELETE | `/api/admin/sessions/cleanup` | 만료 세션 정리 |
+| GET | `/api/admin/smb/sessions` | SMB 세션·열린 파일 |
+| POST | `/api/admin/smb/sessions/disconnect` | SMB 연결 종료 |
 | GET | `/api/audit/logs` | 감사 로그 |
 
 ### 알림
@@ -798,6 +830,7 @@ FileHatch/
 | `sso_providers` | SSO 프로바이더 | name, provider_type, client_id, issuer_url |
 | `starred_files` | 별표/즐겨찾기 | user_id, file_path, created_at |
 | `file_locks` | 파일 잠금 | file_path, user_id, locked_at, expires_at |
+| `user_sessions` | 웹 로그인 세션 | token_id, user_id, ip_address, last_activity_at, expires_at, revoked_at |
 
 ---
 

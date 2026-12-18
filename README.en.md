@@ -30,7 +30,25 @@ FileHatch is a secure and feature-rich self-hosted cloud storage solution. It ca
 - **Team Collaboration**: Shared drives, file sharing, real-time notifications
 - **PWA Support**: Installable like a mobile/desktop app
 - **Workspace and admin center**: File views, trash and the admin center share the V5 layout. System and SSO settings use tabs.
+- **File versions (fork)**: Keeps previous content before overwrites from web, WebDAV, OnlyOffice, SMB and S3, with restore in the details panel
+- **Session management (fork)**: View and revoke web login sessions and SMB connections
+- **Runtime settings (fork)**: Change external URL, CORS, log level, OnlyOffice connection and more in the admin center (DB first, `.env` fallback)
+- **Optional operations tooling (fork)**: Elasticsearch file search, Prometheus/Grafana metrics and ELK log aggregation overlays
 - **Fully Containerized**: Easy deployment with Docker Compose
+
+---
+
+## Screenshots
+
+> V0.18.0-FS.01 rendered with demo data. No real user or file information is included.
+
+| My files | File details and previous versions |
+|---|---|
+| ![My files](assets/screenshots/files.png) | ![File details and previous versions](assets/screenshots/file-details.png) |
+| **Admin session management (web)** | **SMB sessions and open files** |
+| ![Admin session management](assets/screenshots/admin-sessions.png) | ![SMB sessions](assets/screenshots/admin-smb-sessions.png) |
+| **Server resource usage** | **System settings (files and storage)** |
+| ![Server resource usage](assets/screenshots/admin-system-info.png) | ![System settings](assets/screenshots/admin-settings.png) |
 
 ---
 
@@ -250,11 +268,12 @@ FileHatch fully supports the WebDAV protocol, allowing file access from various 
 ### Admin Features
 - **User Management**: CRUD, activate/deactivate
 - **Shared Drive Management**: Create, member management
-- **System Settings**: Trash retention period, default quotas, etc.
+- **System Settings**: Trash retention, default quotas, password policy, external URL/CORS/log level, thumbnail cache, OnlyOffice connection, SMB workgroup
 - **SSO Provider Management**: OIDC settings
 - **Audit Logs**: Detailed filtering, export
-- **SMB Management**: User sync, password management
-- **System Info**: Server status, resource usage
+- **SMB Management**: User sync, password management, access-denied auditing (`smb_denied`)
+- **Session Management**: List, revoke, revoke per user and clean up web sessions; list SMB sessions and open files and disconnect them
+- **System Info**: Server status, CPU/memory/disk/network usage with live trends
 
 ---
 
@@ -550,6 +569,12 @@ docker compose -f docker-compose-dev.yaml build --no-cache
 | `LOGIN_LOCKOUT_DURATION` | 15m | Login lockout duration |
 | `TRASH_RETENTION_DAYS` | 30 | Trash retention period (days) |
 | `FILE_LOCK_TIMEOUT` | 30m | File lock auto-release timeout |
+| `FILE_VERSIONS_ENABLED` | true | Keep previous file versions |
+| `FILE_VERSIONS_MAX_PER_FILE` | 20 | Versions kept per file |
+| `FILE_VERSIONS_RETENTION_DAYS` | 30 | Version retention (days) |
+| `FILE_VERSIONS_OWNER_QUOTA_MB` | 1024 | Version storage limit per owner (MB) |
+| `FILE_VERSIONS_CAPTURE_EXTERNAL` | true | Capture versions for writes outside the API (SMB) |
+| `FILEHATCH_SEARCH_URL` | - | Elasticsearch URL for search (empty = built-in disk search) |
 
 #### UI Server
 | Variable | Default | Description |
@@ -737,6 +762,13 @@ FileHatch/
 | GET | `/api/admin/settings` | Get system settings |
 | PUT | `/api/admin/settings` | Update system settings |
 | GET | `/api/admin/system-info` | System info |
+| GET | `/api/admin/sessions` | Web sessions and summary |
+| POST | `/api/admin/sessions/:id/revoke` | Revoke a session |
+| POST | `/api/admin/sessions/revoke-user` | Revoke all sessions of a user |
+| POST | `/api/admin/sessions/revoke-others` | Revoke all sessions except mine |
+| DELETE | `/api/admin/sessions/cleanup` | Clean up expired sessions |
+| GET | `/api/admin/smb/sessions` | SMB sessions and open files |
+| POST | `/api/admin/smb/sessions/disconnect` | Disconnect an SMB session |
 | GET | `/api/audit/logs` | Audit logs |
 
 ### Notifications
@@ -783,6 +815,7 @@ FileHatch/
 | `sso_providers` | SSO providers | name, provider_type, client_id, issuer_url |
 | `starred_files` | Starred/Favorites | user_id, file_path, created_at |
 | `file_locks` | File locks | file_path, user_id, locked_at, expires_at |
+| `user_sessions` | Web login sessions | token_id, user_id, ip_address, last_activity_at, expires_at, revoked_at |
 
 ---
 
